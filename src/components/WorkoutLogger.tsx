@@ -12,9 +12,16 @@ import {
   X,
   Dumbbell,
   Timer,
+  Video,
+  Play,
+  Pause,
+  Wind,
+  CheckCircle2,
+  ExternalLink,
 } from 'lucide-react';
 import { EXERCISES, EXERCISE_MAP } from '../data/exercises';
 import { BUILTIN_TEMPLATES } from '../data/defaults';
+import { BreathingState, ExerciseCanvas } from './ExerciseCanvas';
 import {
   ExerciseCategory,
   ExerciseId,
@@ -69,6 +76,16 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateError, setTemplateError] = useState('');
+  const [demoExerciseId, setDemoExerciseId] = useState<ExerciseId | null>(null);
+  const [demoPlaying, setDemoPlaying] = useState(true);
+  const [demoSpeed, setDemoSpeed] = useState<number>(1);
+  const [demoBreathing, setDemoBreathing] = useState<BreathingState>({
+    phase: 'exertion',
+    phaseProgress: 0,
+    effort: 0,
+  });
+
+  const demoExercise = demoExerciseId ? EXERCISE_MAP[demoExerciseId] ?? null : null;
 
   const currentSession: WorkoutSession = workouts[selectedDate] ?? {
     date: selectedDate,
@@ -528,14 +545,29 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                       {def?.equipment}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveExercise(loggedEx.id)}
-                    aria-label={`Remove ${def?.name ?? 'exercise'}`}
-                    className="p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoExerciseId(loggedEx.exerciseId);
+                        setDemoPlaying(true);
+                        setDemoSpeed(1);
+                      }}
+                      aria-label={`Watch how to do ${def?.name ?? 'exercise'}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-semibold active:scale-95 transition"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Video</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveExercise(loggedEx.id)}
+                      aria-label={`Remove ${def?.name ?? 'exercise'}`}
+                      className="p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Sets Table */}
@@ -828,6 +860,172 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* How-To Animated Demo & Video Tutorial Modal */}
+      {demoExercise && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setDemoExerciseId(null)}
+        >
+          <div
+            className="w-full sm:max-w-lg max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#18181b] border border-[#27272a] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[#27272a]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-white text-base">
+                    {demoExercise.name}
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    {demoExercise.posture}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                  {demoExercise.equipment}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDemoExerciseId(null)}
+                aria-label="Close form demo"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="overflow-y-auto p-4 space-y-4">
+              {/* 60fps Animated Demo */}
+              <ExerciseCanvas
+                exercise={demoExercise}
+                isPlaying={demoPlaying}
+                speed={demoSpeed}
+                onPhaseUpdate={setDemoBreathing}
+              />
+
+              {/* Live Breathing Cue */}
+              <div className="rounded-xl bg-[#09090b] border border-[#27272a] p-2.5">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Wind
+                      className={`w-3.5 h-3.5 ${
+                        demoBreathing.phase === 'exertion'
+                          ? 'text-cyan-400'
+                          : 'text-emerald-400'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs font-semibold ${
+                        demoBreathing.phase === 'exertion'
+                          ? 'text-cyan-300'
+                          : 'text-emerald-300'
+                      }`}
+                    >
+                      {demoBreathing.phase === 'exertion'
+                        ? 'Exhale (Push/Pull)'
+                        : 'Inhale (Controlled Return)'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setDemoPlaying((p) => !p)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500 text-zinc-950 text-[11px] font-semibold"
+                    >
+                      {demoPlaying ? (
+                        <>
+                          <Pause className="w-3 h-3 fill-current" />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current" />
+                          Play
+                        </>
+                      )}
+                    </button>
+                    {([0.5, 1, 1.5] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setDemoSpeed(s)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold tabular-nums ${
+                          demoSpeed === s
+                            ? 'bg-zinc-800 text-cyan-300 border border-cyan-500/40'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {s}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      demoBreathing.phase === 'exertion'
+                        ? 'bg-gradient-to-r from-cyan-500 to-emerald-400'
+                        : 'bg-gradient-to-r from-emerald-500/80 to-cyan-500/60'
+                    }`}
+                    style={{
+                      width: `${Math.max(4, Math.min(100, demoBreathing.phaseProgress * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Target Muscles */}
+              <div className="flex flex-wrap gap-1.5">
+                {demoExercise.primaryMuscles.map((m) => (
+                  <span
+                    key={m}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  >
+                    {m}
+                  </span>
+                ))}
+                {demoExercise.secondaryMuscles.map((m) => (
+                  <span
+                    key={m}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/25"
+                  >
+                    {m}
+                  </span>
+                ))}
+              </div>
+
+              {/* Form Cues */}
+              <ul className="space-y-2">
+                {demoExercise.cues.map((cue, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2 text-xs sm:text-sm text-zinc-300 leading-relaxed"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                    <span>{cue}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Watch Real Video Tutorial on YouTube */}
+              <a
+                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
+                  `${demoExercise.name} ${demoExercise.equipment} proper form tutorial`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-sm transition"
+              >
+                <Video className="w-4 h-4" />
+                Watch Real Video Tutorial on YouTube
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           </div>
         </div>
       )}
