@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   Activity,
@@ -8,6 +8,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Zap,
+  Cloud,
+  CloudOff,
+  RefreshCw,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -20,6 +23,7 @@ import {
   WorkoutTemplate,
 } from './types';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useCloudSync } from './hooks/useCloudSync';
 import { createStarterTasks, DEFAULT_SETTINGS } from './data/defaults';
 import { addDays, getTodayDateString } from './utils/dates';
 import { Dashboard } from './components/Dashboard';
@@ -245,10 +249,31 @@ export default function App() {
       setBodyWeights(payload.bodyWeights);
       setTasks(payload.tasks);
       setCustomTemplates(payload.customTemplates);
-      setSettings(payload.settings);
+      setSettings((prev) => ({
+        ...prev,
+        ...(payload.settings ?? {}),
+      }));
     },
     [setWorkouts, setBodyWeights, setTasks, setCustomTemplates, setSettings]
   );
+
+  const currentPayload = useMemo<BackupPayload>(
+    () => ({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      workouts,
+      bodyWeights,
+      tasks,
+      customTemplates,
+      settings,
+    }),
+    [workouts, bodyWeights, tasks, customTemplates, settings]
+  );
+
+  const cloudSync = useCloudSync({
+    currentPayload,
+    onApplyPayload: handleImportBackup,
+  });
 
   const handleResetAllData = useCallback(() => {
     setWorkouts({});
@@ -332,8 +357,50 @@ export default function App() {
           })}
         </nav>
 
-        {/* Settings Footer */}
-        <div className="p-3 border-t border-[#27272a]">
+        {/* Cloud Sync & Settings Footer */}
+        <div className="p-3 border-t border-[#27272a] space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title={
+              cloudSync.status === 'synced'
+                ? 'Cloud Synced via Secret Gist'
+                : 'Setup Cross-Device Cloud Sync'
+            }
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
+              sidebarCollapsed ? 'justify-center' : ''
+            } ${
+              cloudSync.status === 'synced'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : cloudSync.status === 'syncing'
+                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                  : cloudSync.status === 'error'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    : 'bg-[#09090b] border-[#27272a] text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {cloudSync.status === 'syncing' ? (
+              <RefreshCw className="w-4 h-4 shrink-0 animate-spin" />
+            ) : cloudSync.status === 'synced' ? (
+              <Cloud className="w-4 h-4 shrink-0" />
+            ) : (
+              <CloudOff className="w-4 h-4 shrink-0" />
+            )}
+            {!sidebarCollapsed && (
+              <span className="truncate">
+                {cloudSync.status === 'synced'
+                  ? 'Cloud Synced'
+                  : cloudSync.status === 'syncing'
+                    ? 'Syncing...'
+                    : cloudSync.status === 'offline'
+                      ? 'Offline (Queued)'
+                      : cloudSync.status === 'error'
+                        ? 'Sync Error'
+                        : 'Enable Cloud Sync'}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
@@ -357,14 +424,46 @@ export default function App() {
           <span className="font-bold text-white tracking-tight">IronPulse</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="Open settings and backups"
-          className="p-2 rounded-xl bg-[#18181b] border border-[#27272a] text-zinc-300 hover:text-white active:scale-95 transition"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Cloud sync status"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold active:scale-95 transition ${
+              cloudSync.status === 'synced'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : cloudSync.status === 'syncing'
+                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                  : cloudSync.status === 'error'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    : 'bg-[#18181b] border-[#27272a] text-zinc-400'
+            }`}
+          >
+            {cloudSync.status === 'syncing' ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : cloudSync.status === 'synced' ? (
+              <Cloud className="w-3.5 h-3.5" />
+            ) : (
+              <CloudOff className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {cloudSync.status === 'synced'
+                ? 'Synced'
+                : cloudSync.status === 'syncing'
+                  ? 'Syncing'
+                  : 'Sync'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings and backups"
+            className="p-2 rounded-xl bg-[#18181b] border border-[#27272a] text-zinc-300 hover:text-white active:scale-95 transition"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area */}
@@ -470,6 +569,7 @@ export default function App() {
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
         onResetAllData={handleResetAllData}
+        cloudSync={cloudSync}
       />
     </div>
   );

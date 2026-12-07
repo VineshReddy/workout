@@ -6,8 +6,17 @@ import {
   CheckCircle2,
   AlertCircle,
   RotateCcw,
+  Cloud,
+  CloudOff,
+  RefreshCw,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { AppSettings, BackupPayload } from '../types';
+import { CloudSyncController } from '../hooks/useCloudSync';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -17,6 +26,22 @@ interface SettingsModalProps {
   onExportBackup: () => BackupPayload;
   onImportBackup: (payload: BackupPayload) => void;
   onResetAllData: () => void;
+  cloudSync: CloudSyncController;
+}
+
+const TOKEN_CREATE_URL =
+  'https://github.com/settings/tokens/new?description=IronPulse+Fitness+Sync&scopes=gist';
+
+function formatSyncTime(iso: string | null): string {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Recently';
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -27,8 +52,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onExportBackup,
   onImportBackup,
   onResetAllData,
+  cloudSync,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [tokenInput, setTokenInput] = useState('');
+  const [showToken, setShowToken] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [cloudNotice, setCloudNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [status, setStatus] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -36,6 +69,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
 
   if (!isOpen) return null;
+
+  const isConnected = Boolean(cloudSync.config.token);
+
+  const handleConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tokenInput.trim()) {
+      setCloudNotice({
+        type: 'error',
+        message: 'Paste your GitHub token (with gist scope) first.',
+      });
+      return;
+    }
+    setConnecting(true);
+    setCloudNotice(null);
+    try {
+      await cloudSync.connectWithToken(tokenInput);
+      setTokenInput('');
+      setCloudNotice({
+        type: 'success',
+        message: 'Connected! Your private GitHub Gist is now synced across devices.',
+      });
+    } catch (err) {
+      setCloudNotice({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Failed to connect GitHub Sync.',
+      });
+    } finally {
+      setConnecting(false);
+    }
+  };
 
   const handleExport = () => {
     const payload = onExportBackup();
@@ -112,9 +176,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#27272a]">
           <div>
-            <h2 className="text-base font-bold text-white">Settings &amp; Backups</h2>
+            <h2 className="text-base font-bold text-white">
+              Cloud Sync &amp; Settings
+            </h2>
             <p className="text-xs text-zinc-400">
-              All data is stored locally in your browser
+              Sync across phone &amp; desktop via private GitHub Gist
             </p>
           </div>
           <button
@@ -127,9 +193,194 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto">
-          {/* Preferences */}
+        <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+          {/* Cloud Sync Section */}
           <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                <Cloud className="w-3.5 h-3.5" />
+                Cross-Device Cloud Sync
+              </h3>
+              {isConnected ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  Connected
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">
+                  Local Only
+                </span>
+              )}
+            </div>
+
+            {!isConnected ? (
+              <div className="rounded-xl bg-[#09090b] border border-[#27272a] p-3.5 space-y-3">
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  Automatically sync workouts, weigh-ins, and tasks across all your
+                  devices using a private <strong>Secret GitHub Gist</strong>. On any
+                  new phone or browser, just paste the same token to restore everything.
+                </p>
+
+                <a
+                  href={TOKEN_CREATE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-cyan-300 transition"
+                >
+                  1. Generate GitHub Token (gist-only)
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+
+                <form onSubmit={handleConnect} className="space-y-2.5">
+                  <div className="relative">
+                    <input
+                      type={showToken ? 'text' : 'password'}
+                      value={tokenInput}
+                      onChange={(e) => {
+                        setTokenInput(e.target.value);
+                        if (cloudNotice) setCloudNotice(null);
+                      }}
+                      placeholder="2. Paste ghp_... token here"
+                      autoComplete="off"
+                      className="w-full pl-3 pr-10 py-2.5 rounded-xl bg-[#18181b] border border-[#27272a] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken((s) => !s)}
+                      aria-label={showToken ? 'Hide token' : 'Show token'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                    >
+                      {showToken ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={connecting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-zinc-950 font-semibold text-xs transition"
+                  >
+                    {connecting ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        Connecting &amp; Syncing...
+                      </>
+                    ) : (
+                      <>
+                        <Cloud className="w-3.5 h-3.5" />
+                        Connect &amp; Sync Across Devices
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div className="flex items-start gap-1.5 text-[11px] text-zinc-500">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    Token stays only in this browser&apos;s storage and talks directly to
+                    GitHub&apos;s API.
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#09090b] border border-emerald-500/30 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">
+                      @{cloudSync.config.username ?? 'GitHub'}
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Last synced: {formatSyncTime(cloudSync.config.lastSyncedAt)}
+                    </div>
+                  </div>
+                  {cloudSync.config.gistId && (
+                    <a
+                      href={`https://gist.github.com/${cloudSync.config.gistId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#18181b] border border-[#27272a] text-[11px] font-medium text-cyan-300 hover:border-cyan-500/40 shrink-0"
+                    >
+                      Secret Gist
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void cloudSync.syncNow()}
+                    disabled={cloudSync.status === 'syncing'}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        cloudSync.status === 'syncing' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    Sync
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void cloudSync.pullFromCloud()}
+                    disabled={cloudSync.status === 'syncing'}
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[#18181b] hover:bg-zinc-800 border border-[#27272a] text-zinc-200 text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Pull
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void cloudSync.pushToCloud()}
+                    disabled={cloudSync.status === 'syncing'}
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[#18181b] hover:bg-zinc-800 border border-[#27272a] text-zinc-200 text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Push
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[#27272a]">
+                  <span className="text-[11px] text-zinc-500">
+                    Auto-syncs every edit &amp; on app open
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cloudSync.disconnect();
+                      setCloudNotice(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-rose-400 transition"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Disconnect
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(cloudNotice || cloudSync.errorMessage) && (
+              <div
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border ${
+                  cloudNotice?.type === 'success' && !cloudSync.errorMessage
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {cloudNotice?.type === 'success' && !cloudSync.errorMessage ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <CloudOff className="w-4 h-4 shrink-0" />
+                )}
+                <span>{cloudSync.errorMessage ?? cloudNotice?.message}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Preferences */}
+          <div className="space-y-3 pt-2 border-t border-[#27272a]">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
               Preferences
             </h3>
@@ -175,10 +426,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
           </div>
 
-          {/* JSON Backup */}
-          <div className="space-y-3">
+          {/* Manual JSON Backup */}
+          <div className="space-y-3 pt-2 border-t border-[#27272a]">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Data Backup (JSON)
+              Manual JSON Backup
             </h3>
 
             <div className="grid grid-cols-2 gap-2.5">
