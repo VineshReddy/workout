@@ -76,6 +76,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateError, setTemplateError] = useState('');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [pendingTemplate, setPendingTemplate] = useState<WorkoutTemplate | null>(null);
   const [demoExerciseId, setDemoExerciseId] = useState<ExerciseId | null>(null);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [demoSpeed, setDemoSpeed] = useState<number>(1);
@@ -155,6 +157,11 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setShowExercisePicker(false);
   };
 
+  useEffect(() => {
+    setActiveTemplateId(null);
+    setPendingTemplate(null);
+  }, [selectedDate]);
+
   // Handle jump from Exercise Library ("Log This Exercise")
   useEffect(() => {
     if (!pendingExerciseId) return;
@@ -173,18 +180,54 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingExerciseId]);
 
-  const handleLoadTemplate = (template: WorkoutTemplate) => {
-    const existingIds = new Set(currentSession.exercises.map((e) => e.exerciseId));
+  const applyTemplate = (
+    template: WorkoutTemplate,
+    mode: 'replace' | 'append'
+  ) => {
+    const setsOverride = template.setsPerExercise ?? 3;
+    if (mode === 'replace') {
+      const nextExercises: LoggedExercise[] = template.exerciseIds.map(
+        (exerciseId) => ({
+          id: generateId('ex'),
+          exerciseId,
+          sets: createInitialSetsForExercise(exerciseId, setsOverride),
+        })
+      );
+      commitSession(nextExercises);
+      setActiveTemplateId(template.id);
+      setPendingTemplate(null);
+      return;
+    }
+
+    const existingIds = new Set(
+      currentSession.exercises.map((e) => e.exerciseId)
+    );
     const additions: LoggedExercise[] = template.exerciseIds
       .filter((id) => !existingIds.has(id))
       .map((exerciseId) => ({
         id: generateId('ex'),
         exerciseId,
-        sets: createInitialSetsForExercise(exerciseId, template.setsPerExercise),
+        sets: createInitialSetsForExercise(exerciseId, setsOverride),
       }));
 
-    if (additions.length === 0) return;
-    commitSession([...currentSession.exercises, ...additions]);
+    if (additions.length > 0) {
+      commitSession([...currentSession.exercises, ...additions]);
+    }
+    setActiveTemplateId(template.id);
+    setPendingTemplate(null);
+  };
+
+  const handleLoadTemplate = (template: WorkoutTemplate) => {
+    const hasCompletedSets = currentSession.exercises.some((ex) =>
+      ex.sets.some((s) => s.completed)
+    );
+
+    if (currentSession.exercises.length === 0 || !hasCompletedSets) {
+      applyTemplate(template, 'replace');
+      return;
+    }
+
+    setPendingTemplate(template);
   };
 
   const handleRemoveExercise = (loggedId: string) => {
@@ -437,49 +480,105 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             <h2 className="text-sm font-semibold text-white">Quick Templates</h2>
           </div>
           {currentSession.exercises.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowSaveTemplateModal(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
-            >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              Save as Routine
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowSaveTemplateModal(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                Save as Routine
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  commitSession([]);
+                  setActiveTemplateId(null);
+                  setPendingTemplate(null);
+                }}
+                className="text-xs font-medium text-zinc-500 hover:text-rose-400 transition"
+              >
+                Clear
+              </button>
+            </div>
           )}
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {allTemplates.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="shrink-0 flex items-center rounded-xl bg-[#09090b] border border-[#27272a] hover:border-cyan-500/40 transition overflow-hidden"
-            >
-              <button
-                type="button"
-                onClick={() => handleLoadTemplate(tpl)}
-                className="px-3.5 py-2 text-left"
+          {allTemplates.map((tpl) => {
+            const isSelected = activeTemplateId === tpl.id && currentSession.exercises.length > 0;
+            return (
+              <div
+                key={tpl.id}
+                className={`shrink-0 flex items-center rounded-xl border transition overflow-hidden ${
+                  isSelected
+                    ? 'bg-cyan-500/15 border-cyan-500/60 shadow-[0_0_12px_rgba(6,182,212,0.15)]'
+                    : 'bg-[#09090b] border-[#27272a] hover:border-cyan-500/40'
+                }`}
               >
-                <div className="text-xs font-semibold text-zinc-100">
-                  {tpl.name}
-                </div>
-                <div className="text-[10px] text-zinc-500">
-                  {tpl.setsPerExercise ? `${tpl.setsPerExercise} sets · ` : ''}
-                  {tpl.exerciseIds.length} exercises
-                </div>
-              </button>
-              {tpl.isCustom && (
                 <button
                   type="button"
-                  onClick={() => onDeleteCustomTemplate(tpl.id)}
-                  aria-label={`Delete ${tpl.name} template`}
-                  className="px-2 py-2 text-zinc-500 hover:text-red-400 border-l border-[#27272a] transition"
+                  onClick={() => handleLoadTemplate(tpl)}
+                  className="px-3.5 py-2 text-left"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <div
+                    className={`text-xs font-semibold ${
+                      isSelected ? 'text-cyan-200' : 'text-zinc-100'
+                    }`}
+                  >
+                    {tpl.name}
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    {tpl.setsPerExercise ? `${tpl.setsPerExercise} sets · ` : '3 sets · '}
+                    {tpl.exerciseIds.length} exercises
+                  </div>
                 </button>
-              )}
-            </div>
-          ))}
+                {tpl.isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCustomTemplate(tpl.id)}
+                    aria-label={`Delete ${tpl.name} template`}
+                    className="px-2 py-2 text-zinc-500 hover:text-red-400 border-l border-[#27272a] transition"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
+
+        {pendingTemplate && (
+          <div className="rounded-xl bg-[#09090b] border border-cyan-500/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <p className="text-xs text-zinc-200">
+              You have completed sets today. Load{' '}
+              <strong className="text-cyan-300">{pendingTemplate.name}</strong>?
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => applyTemplate(pendingTemplate, 'replace')}
+                className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-semibold transition"
+              >
+                Replace Workout
+              </button>
+              <button
+                type="button"
+                onClick={() => applyTemplate(pendingTemplate, 'append')}
+                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+              >
+                Add Missing
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingTemplate(null)}
+                className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Logged Exercises List */}
