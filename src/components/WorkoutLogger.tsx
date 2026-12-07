@@ -1,0 +1,817 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Check,
+  TrendingUp,
+  Layers,
+  BookmarkPlus,
+  X,
+  Dumbbell,
+  Timer,
+} from 'lucide-react';
+import { EXERCISES, EXERCISE_MAP } from '../data/exercises';
+import { BUILTIN_TEMPLATES } from '../data/defaults';
+import {
+  ExerciseCategory,
+  ExerciseId,
+  LoggedExercise,
+  WorkoutSession,
+  WorkoutSet,
+  WorkoutTemplate,
+} from '../types';
+import {
+  addDays,
+  formatFullDate,
+  generateId,
+  getDayLabel,
+  getTodayDateString,
+  getWeekStrip,
+} from '../utils/dates';
+
+interface WorkoutLoggerProps {
+  workouts: Record<string, WorkoutSession>;
+  onUpdateWorkout: (date: string, session: WorkoutSession) => void;
+  customTemplates: WorkoutTemplate[];
+  onSaveCustomTemplate: (template: WorkoutTemplate) => void;
+  onDeleteCustomTemplate: (templateId: string) => void;
+  showLowerBackExtension: boolean;
+  /** Optional exercise ID jumped from the Exercise Library */
+  pendingExerciseId: ExerciseId | null;
+  onConsumePendingExercise: () => void;
+  onStartRestTimer: () => void;
+}
+
+interface PreviousSetInfo {
+  weight: number;
+  reps: number;
+  date: string;
+}
+
+export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
+  workouts,
+  onUpdateWorkout,
+  customTemplates,
+  onSaveCustomTemplate,
+  onDeleteCustomTemplate,
+  showLowerBackExtension,
+  pendingExerciseId,
+  onConsumePendingExercise,
+  onStartRestTimer,
+}) => {
+  const today = getTodayDateString();
+  const [selectedDate, setSelectedDate] = useState<string>(today);
+  const [showExercisePicker, setShowExercisePicker] = useState(false);
+  const [pickerCategory, setPickerCategory] = useState<'All' | ExerciseCategory>('All');
+  const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateError, setTemplateError] = useState('');
+
+  const currentSession: WorkoutSession = workouts[selectedDate] ?? {
+    date: selectedDate,
+    exercises: [],
+    updatedAt: new Date().toISOString(),
+  };
+
+  const allTemplates = useMemo(
+    () => [...BUILTIN_TEMPLATES, ...customTemplates],
+    [customTemplates]
+  );
+
+  // Lookup most recent previous session for any given exercise strictly before selectedDate
+  const getPreviousSets = useMemo(() => {
+    const sortedPrevDates = Object.keys(workouts)
+      .filter((d) => d < selectedDate)
+      .sort((a, b) => (a < b ? 1 : -1));
+
+    return (exerciseId: ExerciseId): PreviousSetInfo[] => {
+      for (const date of sortedPrevDates) {
+        const session = workouts[date];
+        const found = session?.exercises.find((e) => e.exerciseId === exerciseId);
+        if (found && found.sets.some((s) => s.weight > 0 || s.reps > 0)) {
+          return found.sets.map((s) => ({
+            weight: s.weight,
+            reps: s.reps,
+            date,
+          }));
+        }
+      }
+      return [];
+    };
+  }, [workouts, selectedDate]);
+
+  const commitSession = (nextExercises: LoggedExercise[]) => {
+    onUpdateWorkout(selectedDate, {
+      ...currentSession,
+      date: selectedDate,
+      exercises: nextExercises,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const createInitialSetsForExercise = (exerciseId: ExerciseId): WorkoutSet[] => {
+    const def = EXERCISE_MAP[exerciseId];
+    const prev = getPreviousSets(exerciseId);
+    const count = prev.length > 0 ? prev.length : def?.defaultSets ?? 3;
+    return Array.from({ length: count }, (_, idx) => ({
+      id: generateId('set'),
+      weight: prev[idx]?.weight ?? prev[prev.length - 1]?.weight ?? 0,
+      reps: prev[idx]?.reps ?? def?.defaultReps ?? 10,
+      completed: false,
+    }));
+  };
+
+  const handleAddExercise = (exerciseId: ExerciseId) => {
+    const newEntry: LoggedExercise = {
+      id: generateId('ex'),
+      exerciseId,
+      sets: createInitialSetsForExercise(exerciseId),
+    };
+    commitSession([...currentSession.exercises, newEntry]);
+    setShowExercisePicker(false);
+  };
+
+  // Handle jump from Exercise Library ("Log This Exercise")
+  useEffect(() => {
+    if (!pendingExerciseId) return;
+    const exists = currentSession.exercises.some(
+      (e) => e.exerciseId === pendingExerciseId
+    );
+    if (!exists) {
+      const newEntry: LoggedExercise = {
+        id: generateId('ex'),
+        exerciseId: pendingExerciseId,
+        sets: createInitialSetsForExercise(pendingExerciseId),
+      };
+      commitSession([...currentSession.exercises, newEntry]);
+    }
+    onConsumePendingExercise();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingExerciseId]);
+
+  const handleLoadTemplate = (template: WorkoutTemplate) => {
+    const existingIds = new Set(currentSession.exercises.map((e) => e.exerciseId));
+    const additions: LoggedExercise[] = template.exerciseIds
+      .filter((id) => !existingIds.has(id))
+      .map((exerciseId) => ({
+        id: generateId('ex'),
+        exerciseId,
+        sets: createInitialSetsForExercise(exerciseId),
+      }));
+
+    if (additions.length === 0) return;
+    commitSession([...currentSession.exercises, ...additions]);
+  };
+
+  const handleRemoveExercise = (loggedId: string) => {
+    commitSession(currentSession.exercises.filter((e) => e.id !== loggedId));
+  };
+
+  const handleAddSet = (loggedId: string) => {
+    const next = currentSession.exercises.map((ex) => {
+      if (ex.id !== loggedId) return ex;
+      const lastSet = ex.sets[ex.sets.length - 1];
+      const def = EXERCISE_MAP[ex.exerciseId];
+      const newSet: WorkoutSet = {
+        id: generateId('set'),
+        weight: lastSet?.weight ?? 0,
+        reps: lastSet?.reps ?? def?.defaultReps ?? 10,
+        completed: false,
+      };
+      return { ...ex, sets: [...ex.sets, newSet] };
+    });
+    commitSession(next);
+  };
+
+  const handleRemoveSet = (loggedId: string, setId: string) => {
+    const next = currentSession.exercises.map((ex) => {
+      if (ex.id !== loggedId) return ex;
+      return { ...ex, sets: ex.sets.filter((s) => s.id !== setId) };
+    });
+    commitSession(next);
+  };
+
+  const handleUpdateSet = (
+    loggedId: string,
+    setId: string,
+    patch: Partial<WorkoutSet>
+  ) => {
+    const next = currentSession.exercises.map((ex) => {
+      if (ex.id !== loggedId) return ex;
+      return {
+        ...ex,
+        sets: ex.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+      };
+    });
+    commitSession(next);
+  };
+
+  const handleSaveTemplateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = templateName.trim();
+    if (!trimmed) {
+      setTemplateError('Enter a routine name.');
+      return;
+    }
+    const exerciseIds = Array.from(
+      new Set(currentSession.exercises.map((ex) => ex.exerciseId))
+    );
+    if (exerciseIds.length === 0) {
+      setTemplateError('Add at least one exercise before saving a routine.');
+      return;
+    }
+    onSaveCustomTemplate({
+      id: generateId('tpl'),
+      name: trimmed,
+      description: `${exerciseIds.length} custom exercises`,
+      exerciseIds,
+      isCustom: true,
+    });
+    setTemplateName('');
+    setTemplateError('');
+    setShowSaveTemplateModal(false);
+  };
+
+  const weekDays = useMemo(() => getWeekStrip(selectedDate), [selectedDate]);
+
+  // Session summary metrics
+  const sessionStats = useMemo(() => {
+    let totalSets = 0;
+    let completedSets = 0;
+    let totalVolume = 0;
+    let prsBeaten = 0;
+
+    currentSession.exercises.forEach((ex) => {
+      const prevSets = getPreviousSets(ex.exerciseId);
+      ex.sets.forEach((s, idx) => {
+        totalSets += 1;
+        if (s.completed) {
+          completedSets += 1;
+          totalVolume += s.weight * s.reps;
+        }
+        const prev = prevSets[idx] ?? prevSets[prevSets.length - 1];
+        if (
+          prev &&
+          s.reps > 0 &&
+          (s.weight > prev.weight || s.weight * s.reps > prev.weight * prev.reps)
+        ) {
+          prsBeaten += 1;
+        }
+      });
+    });
+
+    return { totalSets, completedSets, totalVolume, prsBeaten };
+  }, [currentSession, getPreviousSets]);
+
+  const pickerExercises = useMemo(() => {
+    return EXERCISES.filter((ex) => {
+      if (ex.optional && !showLowerBackExtension) return false;
+      if (pickerCategory !== 'All' && ex.category !== pickerCategory) return false;
+      return true;
+    });
+  }, [pickerCategory, showLowerBackExtension]);
+
+  return (
+    <div className="space-y-5 pb-16">
+      {/* Header + Date Picker */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            Workout Logger
+          </h1>
+          <p className="text-sm text-zinc-400 mt-0.5">
+            {formatFullDate(selectedDate)}
+            {selectedDate === today && (
+              <span className="ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                Today
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:flex-initial">
+            <Calendar className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value);
+              }}
+              aria-label="Select workout date"
+              className="w-full sm:w-auto pl-9 pr-3 py-2 rounded-xl bg-[#18181b] border border-[#27272a] text-sm text-white focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+          {selectedDate !== today && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(today)}
+              className="px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 transition shrink-0"
+            >
+              Today
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Visual Calendar Strip */}
+      <div className="bg-[#18181b] border border-[#27272a] rounded-2xl p-3">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedDate(addDays(selectedDate, -7))}
+            aria-label="Previous week"
+            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="grid grid-cols-7 gap-1.5 flex-1 min-w-0">
+            {weekDays.map((dateStr) => {
+              const { weekday, dayNum } = getDayLabel(dateStr);
+              const isSelected = dateStr === selectedDate;
+              const isToday = dateStr === today;
+              const session = workouts[dateStr];
+              const hasLoggedWorkout =
+                session &&
+                session.exercises.some((ex) =>
+                  ex.sets.some((s) => s.completed || (s.weight > 0 && s.reps > 0))
+                );
+
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  onClick={() => setSelectedDate(dateStr)}
+                  className={`flex flex-col items-center justify-center py-2 rounded-xl border transition min-w-0 ${
+                    isSelected
+                      ? 'bg-cyan-500/15 border-cyan-500/60 text-white'
+                      : isToday
+                        ? 'bg-[#09090b] border-zinc-700 text-zinc-200'
+                        : 'bg-[#09090b]/60 border-transparent text-zinc-400 hover:border-[#27272a] hover:text-zinc-200'
+                  }`}
+                >
+                  <span className="text-[10px] uppercase tracking-wider font-medium opacity-75">
+                    {weekday.slice(0, 2)}
+                  </span>
+                  <span className="text-sm font-bold tabular-nums mt-0.5">
+                    {dayNum}
+                  </span>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full mt-1 ${
+                      hasLoggedWorkout ? 'bg-emerald-400' : 'bg-transparent'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDate(addDays(selectedDate, 7))}
+            aria-label="Next week"
+            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Session KPI Summary */}
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="rounded-xl bg-[#18181b] border border-[#27272a] p-3">
+          <div className="text-[11px] text-zinc-400 font-medium">Completed Sets</div>
+          <div className="text-lg font-bold text-white tabular-nums mt-0.5">
+            {sessionStats.completedSets}
+            <span className="text-xs text-zinc-500 font-normal">
+              /{sessionStats.totalSets}
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#18181b] border border-[#27272a] p-3">
+          <div className="text-[11px] text-zinc-400 font-medium">Total Volume</div>
+          <div className="text-lg font-bold text-cyan-300 tabular-nums mt-0.5">
+            {sessionStats.totalVolume.toLocaleString()}
+            <span className="text-xs text-zinc-500 font-normal ml-1">lbs</span>
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#18181b] border border-[#27272a] p-3">
+          <div className="text-[11px] text-zinc-400 font-medium">Overload Wins</div>
+          <div className="text-lg font-bold text-emerald-400 tabular-nums mt-0.5 flex items-center gap-1">
+            <TrendingUp className="w-4 h-4 shrink-0" />
+            {sessionStats.prsBeaten}
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Templates Bar */}
+      <div className="bg-[#18181b] border border-[#27272a] rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-cyan-400" />
+            <h2 className="text-sm font-semibold text-white">Quick Templates</h2>
+          </div>
+          {currentSession.exercises.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSaveTemplateModal(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              Save as Routine
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {allTemplates.map((tpl) => (
+            <div
+              key={tpl.id}
+              className="shrink-0 flex items-center rounded-xl bg-[#09090b] border border-[#27272a] hover:border-cyan-500/40 transition overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => handleLoadTemplate(tpl)}
+                className="px-3.5 py-2 text-left"
+              >
+                <div className="text-xs font-semibold text-zinc-100">
+                  {tpl.name}
+                </div>
+                <div className="text-[10px] text-zinc-500">
+                  {tpl.exerciseIds.length} exercises
+                </div>
+              </button>
+              {tpl.isCustom && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteCustomTemplate(tpl.id)}
+                  aria-label={`Delete ${tpl.name} template`}
+                  className="px-2 py-2 text-zinc-500 hover:text-red-400 border-l border-[#27272a] transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Logged Exercises List */}
+      {currentSession.exercises.length === 0 ? (
+        <div className="rounded-2xl bg-[#18181b] border border-dashed border-[#27272a] p-8 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto">
+            <Dumbbell className="w-6 h-6 text-cyan-400" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-white">
+              No exercises logged for this date
+            </h3>
+            <p className="text-sm text-zinc-400 mt-1 max-w-sm mx-auto">
+              Load a quick template above or add individual Nautilus &amp; Matrix exercises below.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowExercisePicker(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-semibold text-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            Add Exercise
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {currentSession.exercises.map((loggedEx) => {
+            const def = EXERCISE_MAP[loggedEx.exerciseId];
+            const prevSets = getPreviousSets(loggedEx.exerciseId);
+
+            return (
+              <div
+                key={loggedEx.id}
+                className="rounded-2xl bg-[#18181b] border border-[#27272a] overflow-hidden"
+              >
+                {/* Exercise Card Header */}
+                <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[#27272a] bg-zinc-900/80">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-semibold text-white text-base">
+                        {def?.name ?? loggedEx.exerciseId}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-800 text-zinc-300">
+                        {def?.category}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                      {def?.equipment}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveExercise(loggedEx.id)}
+                    aria-label={`Remove ${def?.name ?? 'exercise'}`}
+                    className="p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Sets Table */}
+                <div className="p-3 sm:p-4 space-y-2.5">
+                  <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <div className="col-span-1 text-center">#</div>
+                    <div className="col-span-4">Weight (lbs)</div>
+                    <div className="col-span-3">Reps</div>
+                    <div className="col-span-4 text-right">Done</div>
+                  </div>
+
+                  {loggedEx.sets.map((set, idx) => {
+                    const prev = prevSets[idx] ?? prevSets[prevSets.length - 1];
+                    const currentVol = set.weight * set.reps;
+                    const prevVol = prev ? prev.weight * prev.reps : 0;
+                    const beatPrev =
+                      Boolean(prev) &&
+                      set.reps > 0 &&
+                      (set.weight > prev.weight || currentVol > prevVol);
+
+                    return (
+                      <div
+                        key={set.id}
+                        className={`rounded-xl p-2 border transition-colors ${
+                          beatPrev
+                            ? 'bg-emerald-500/10 border-emerald-500/45'
+                            : set.completed
+                              ? 'bg-cyan-500/5 border-cyan-500/30'
+                              : 'bg-[#09090b] border-[#27272a]'
+                        }`}
+                      >
+                        <div className="grid grid-cols-12 gap-2 items-center">
+                          <div className="col-span-1 text-center text-xs font-bold text-zinc-400 tabular-nums">
+                            {idx + 1}
+                          </div>
+
+                          <div className="col-span-4">
+                            <input
+                              type="number"
+                              min={0}
+                              max={2000}
+                              step="2.5"
+                              inputMode="decimal"
+                              aria-label={`Set ${idx + 1} weight in pounds`}
+                              value={set.weight === 0 ? '' : set.weight}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const val = raw === '' ? 0 : Math.max(0, Number(raw));
+                                if (!Number.isNaN(val)) {
+                                  handleUpdateSet(loggedEx.id, set.id, { weight: val });
+                                }
+                              }}
+                              className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                            />
+                          </div>
+
+                          <div className="col-span-3">
+                            <input
+                              type="number"
+                              min={0}
+                              max={200}
+                              inputMode="numeric"
+                              aria-label={`Set ${idx + 1} reps`}
+                              value={set.reps === 0 ? '' : set.reps}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const val = raw === '' ? 0 : Math.max(0, parseInt(raw, 10));
+                                if (!Number.isNaN(val)) {
+                                  handleUpdateSet(loggedEx.id, set.id, { reps: val });
+                                }
+                              }}
+                              className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                            />
+                          </div>
+
+                          <div className="col-span-4 flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextDone = !set.completed;
+                                handleUpdateSet(loggedEx.id, set.id, {
+                                  completed: nextDone,
+                                });
+                              }}
+                              aria-label={
+                                set.completed
+                                  ? `Mark set ${idx + 1} incomplete`
+                                  : `Mark set ${idx + 1} complete`
+                              }
+                              className={`h-9 w-9 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                                set.completed
+                                  ? 'bg-emerald-500 border-emerald-400 text-zinc-950'
+                                  : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:border-zinc-500'
+                              }`}
+                            >
+                              <Check className="w-4 h-4 stroke-[2.75]" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSet(loggedEx.id, set.id)}
+                              disabled={loggedEx.sets.length <= 1}
+                              aria-label={`Remove set ${idx + 1}`}
+                              className="h-9 w-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-25 disabled:pointer-events-none transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Progressive Overload Previous Session Line */}
+                        <div className="mt-1.5 pl-1 flex items-center justify-between gap-2 text-[11px]">
+                          {prev ? (
+                            <span
+                              className={`font-medium tabular-nums ${
+                                beatPrev ? 'text-emerald-300' : 'text-zinc-400'
+                              }`}
+                            >
+                              Last: {prev.weight} lbs × {prev.reps}
+                            </span>
+                          ) : (
+                            <span className="text-zinc-500">First recorded session</span>
+                          )}
+
+                          {beatPrev && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
+                              <TrendingUp className="w-3 h-3" />
+                              Beat Previous!
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleAddSet(loggedEx.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#09090b] hover:bg-zinc-800 border border-[#27272a] text-xs font-semibold text-zinc-200 transition"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-cyan-400" />
+                      Add Set
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onStartRestTimer}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-semibold text-cyan-300 transition"
+                    >
+                      <Timer className="w-3.5 h-3.5" />
+                      Start Rest Timer
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setShowExercisePicker(true)}
+            className="w-full py-3.5 rounded-2xl bg-[#18181b] hover:bg-zinc-800/80 border border-dashed border-cyan-500/40 text-cyan-300 font-semibold text-sm inline-flex items-center justify-center gap-2 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Add Exercise from Library
+          </button>
+        </div>
+      )}
+
+      {/* Exercise Picker Modal */}
+      {showExercisePicker && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setShowExercisePicker(false)}
+        >
+          <div
+            className="w-full sm:max-w-lg max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#18181b] border border-[#27272a] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#27272a]">
+              <h3 className="font-bold text-white">Add Exercise</h3>
+              <button
+                type="button"
+                onClick={() => setShowExercisePicker(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-[#27272a] overflow-x-auto no-scrollbar">
+              {(['All', 'Push', 'Pull', 'Legs'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setPickerCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                    pickerCategory === cat
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                      : 'bg-[#09090b] text-zinc-400 border border-[#27272a]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="overflow-y-auto p-3 space-y-2">
+              {pickerExercises.map((ex) => (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => handleAddExercise(ex.id)}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] hover:bg-zinc-800/80 border border-[#27272a] hover:border-cyan-500/40 text-left transition"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white">
+                      {ex.name}
+                    </div>
+                    <div className="text-xs text-zinc-400 truncate">
+                      {ex.equipment}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs font-semibold shrink-0">
+                    + Add
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Custom Template Modal */}
+      {showSaveTemplateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setShowSaveTemplateModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#18181b] border border-[#27272a] p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-white">Save Custom Routine</h3>
+              <button
+                type="button"
+                onClick={() => setShowSaveTemplateModal(false)}
+                className="p-1 text-zinc-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveTemplateSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">
+                  Routine Name
+                </label>
+                <input
+                  type="text"
+                  value={templateName}
+                  onChange={(e) => {
+                    setTemplateName(e.target.value);
+                    setTemplateError('');
+                  }}
+                  placeholder="e.g. Push Focus A"
+                  maxLength={40}
+                  className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500"
+                />
+                {templateError && (
+                  <p className="text-xs text-red-400 mt-1">{templateError}</p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveTemplateModal(false)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 text-xs font-semibold text-zinc-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-xs font-semibold text-zinc-950"
+                >
+                  Save Routine
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

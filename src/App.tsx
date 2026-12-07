@@ -1,0 +1,476 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  LayoutDashboard,
+  Activity,
+  Dumbbell,
+  CheckSquare,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Zap,
+} from 'lucide-react';
+import {
+  AppSettings,
+  BackupPayload,
+  BodyWeightEntry,
+  ExerciseId,
+  NavTab,
+  TaskItem,
+  WorkoutSession,
+  WorkoutTemplate,
+} from './types';
+import { useLocalStorage } from './hooks/useLocalStorage';
+import { createStarterTasks, DEFAULT_SETTINGS } from './data/defaults';
+import { addDays, getTodayDateString } from './utils/dates';
+import { Dashboard } from './components/Dashboard';
+import { ExerciseLibrary } from './components/ExerciseLibrary';
+import { WorkoutLogger } from './components/WorkoutLogger';
+import { TaskManager } from './components/TaskManager';
+import { RestTimer } from './components/RestTimer';
+import { SettingsModal } from './components/SettingsModal';
+
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  shortLabel: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
+  { id: 'dashboard', label: 'Progress Dashboard', shortLabel: 'Progress', icon: LayoutDashboard },
+  { id: 'exercises', label: 'Exercise Visualizer', shortLabel: 'Exercises', icon: Activity },
+  { id: 'workout', label: 'Workout Logger', shortLabel: 'Workout', icon: Dumbbell },
+  { id: 'tasks', label: 'Tasks & Habits', shortLabel: 'Tasks', icon: CheckSquare },
+];
+
+function getInitialTabFromHash(): NavTab {
+  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (
+    hash === 'dashboard' ||
+    hash === 'exercises' ||
+    hash === 'workout' ||
+    hash === 'tasks'
+  ) {
+    return hash;
+  }
+  return 'dashboard';
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>(getInitialTabFromHash);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pendingExerciseId, setPendingExerciseId] = useState<ExerciseId | null>(
+    null
+  );
+  const [restStartSignal, setRestStartSignal] = useState(0);
+
+  // Persistent state in localStorage
+  const [workouts, setWorkouts] = useLocalStorage<Record<string, WorkoutSession>>(
+    'ironpulse_workouts_v1',
+    {}
+  );
+  const [bodyWeights, setBodyWeights] = useLocalStorage<BodyWeightEntry[]>(
+    'ironpulse_bodyweights_v1',
+    []
+  );
+  const [tasks, setTasks] = useLocalStorage<TaskItem[]>(
+    'ironpulse_tasks_v1',
+    createStarterTasks
+  );
+  const [customTemplates, setCustomTemplates] = useLocalStorage<
+    WorkoutTemplate[]
+  >('ironpulse_templates_v1', []);
+  const [settings, setSettings] = useLocalStorage<AppSettings>(
+    'ironpulse_settings_v1',
+    DEFAULT_SETTINGS
+  );
+
+  // Keep URL hash cleanly synced (GitHub Pages refresh-safe, zero BrowserRouter paths)
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(getInitialTabFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigateTo = useCallback((tab: NavTab) => {
+    setActiveTab(tab);
+    if (window.location.hash !== `#${tab}`) {
+      window.history.replaceState(null, '', `#${tab}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Automatically refresh Daily / Weekly repeating tasks that were completed on an earlier day
+  useEffect(() => {
+    const today = getTodayDateString();
+    let changed = false;
+    const refreshed = tasks.map((task) => {
+      if (!task.completed || !task.completedDate || task.repeat === 'Once') {
+        return task;
+      }
+      if (task.repeat === 'Daily' && task.completedDate < today) {
+        changed = true;
+        return {
+          ...task,
+          completed: false,
+          dueDate: today,
+        };
+      }
+      if (task.repeat === 'Weekly') {
+        const nextDue = addDays(task.completedDate, 7);
+        if (nextDue <= today) {
+          changed = true;
+          return {
+            ...task,
+            completed: false,
+            dueDate: today,
+          };
+        }
+      }
+      return task;
+    });
+    if (changed) {
+      setTasks(refreshed);
+    }
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Handlers
+  const handleUpdateWorkout = useCallback(
+    (date: string, session: WorkoutSession) => {
+      setWorkouts((prev) => ({ ...prev, [date]: session }));
+    },
+    [setWorkouts]
+  );
+
+  const handleLogExerciseFromLibrary = useCallback(
+    (exerciseId: ExerciseId) => {
+      setPendingExerciseId(exerciseId);
+      navigateTo('workout');
+    },
+    [navigateTo]
+  );
+
+  const handleSaveCustomTemplate = useCallback(
+    (tpl: WorkoutTemplate) => {
+      setCustomTemplates((prev) => [...prev, tpl]);
+    },
+    [setCustomTemplates]
+  );
+
+  const handleDeleteCustomTemplate = useCallback(
+    (tplId: string) => {
+      setCustomTemplates((prev) => prev.filter((t) => t.id !== tplId));
+    },
+    [setCustomTemplates]
+  );
+
+  const handleAddBodyWeight = useCallback(
+    (entry: BodyWeightEntry) => {
+      setBodyWeights((prev) => [...prev, entry]);
+    },
+    [setBodyWeights]
+  );
+
+  const handleDeleteBodyWeight = useCallback(
+    (id: string) => {
+      setBodyWeights((prev) => prev.filter((e) => e.id !== id));
+    },
+    [setBodyWeights]
+  );
+
+  const handleAddTask = useCallback(
+    (task: TaskItem) => {
+      setTasks((prev) => [task, ...prev]);
+    },
+    [setTasks]
+  );
+
+  const handleUpdateTask = useCallback(
+    (id: string, patch: Partial<TaskItem>) => {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, ...patch } : t))
+      );
+    },
+    [setTasks]
+  );
+
+  const handleDeleteTask = useCallback(
+    (id: string) => {
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+    },
+    [setTasks]
+  );
+
+  const handleToggleTask = useCallback(
+    (id: string) => {
+      const today = getTodayDateString();
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== id) return t;
+          const nextDone = !t.completed;
+          return {
+            ...t,
+            completed: nextDone,
+            completedDate: nextDone ? today : undefined,
+          };
+        })
+      );
+    },
+    [setTasks]
+  );
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+    },
+    [setSettings]
+  );
+
+  const handleExportBackup = useCallback((): BackupPayload => {
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      workouts,
+      bodyWeights,
+      tasks,
+      customTemplates,
+      settings,
+    };
+  }, [workouts, bodyWeights, tasks, customTemplates, settings]);
+
+  const handleImportBackup = useCallback(
+    (payload: BackupPayload) => {
+      setWorkouts(payload.workouts);
+      setBodyWeights(payload.bodyWeights);
+      setTasks(payload.tasks);
+      setCustomTemplates(payload.customTemplates);
+      setSettings(payload.settings);
+    },
+    [setWorkouts, setBodyWeights, setTasks, setCustomTemplates, setSettings]
+  );
+
+  const handleResetAllData = useCallback(() => {
+    setWorkouts({});
+    setBodyWeights([]);
+    setTasks(createStarterTasks());
+    setCustomTemplates([]);
+    setSettings(DEFAULT_SETTINGS);
+  }, [setWorkouts, setBodyWeights, setTasks, setCustomTemplates, setSettings]);
+
+  return (
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#09090b] text-zinc-100 flex flex-col md:flex-row">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[#18181b]/90 border-r border-[#27272a] transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-64'
+        }`}
+      >
+        {/* Brand */}
+        <div className="h-16 px-4 flex items-center justify-between border-b border-[#27272a]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(6,182,212,0.3)]">
+              <Zap className="w-5 h-5 text-zinc-950 fill-zinc-950" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-bold text-white tracking-tight truncate">
+                  IronPulse
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-cyan-400 font-semibold">
+                  Gym &amp; Progress
+                </div>
+              </div>
+            )}
+          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 p-3 space-y-1.5">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              className="w-full flex items-center justify-center p-2.5 mb-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          )}
+
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                  sidebarCollapsed ? 'justify-center' : ''
+                } ${
+                  active
+                    ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-[0_0_16px_rgba(6,182,212,0.12)]'
+                    : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70 border border-transparent'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Settings Footer */}
+        <div className="p-3 border-t border-[#27272a]">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title={sidebarCollapsed ? 'Settings & Backups' : undefined}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70 transition ${
+              sidebarCollapsed ? 'justify-center' : ''
+            }`}
+          >
+            <Settings className="w-5 h-5 shrink-0" />
+            {!sidebarCollapsed && <span>Settings &amp; JSON</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Top Header */}
+      <header className="md:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-[#09090b]/90 backdrop-blur-md border-b border-[#27272a]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center">
+            <Zap className="w-4 h-4 text-zinc-950 fill-zinc-950" />
+          </div>
+          <span className="font-bold text-white tracking-tight">IronPulse</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Open settings and backups"
+          className="p-2 rounded-xl bg-[#18181b] border border-[#27272a] text-zinc-300 hover:text-white active:scale-95 transition"
+        >
+          <Settings className="w-4 h-4" />
+        </button>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 min-w-0 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-28 md:pb-12">
+        {activeTab === 'dashboard' && (
+          <Dashboard
+            workouts={workouts}
+            bodyWeights={bodyWeights}
+            tasks={tasks}
+            onAddBodyWeight={handleAddBodyWeight}
+            onDeleteBodyWeight={handleDeleteBodyWeight}
+            onQuickNavigate={navigateTo}
+          />
+        )}
+
+        {activeTab === 'exercises' && (
+          <ExerciseLibrary
+            showLowerBackExtension={settings.showLowerBackExtension}
+            onToggleLowerBackExtension={() =>
+              handleUpdateSettings({
+                showLowerBackExtension: !settings.showLowerBackExtension,
+              })
+            }
+            onLogExercise={handleLogExerciseFromLibrary}
+          />
+        )}
+
+        {activeTab === 'workout' && (
+          <WorkoutLogger
+            workouts={workouts}
+            onUpdateWorkout={handleUpdateWorkout}
+            customTemplates={customTemplates}
+            onSaveCustomTemplate={handleSaveCustomTemplate}
+            onDeleteCustomTemplate={handleDeleteCustomTemplate}
+            showLowerBackExtension={settings.showLowerBackExtension}
+            pendingExerciseId={pendingExerciseId}
+            onConsumePendingExercise={() => setPendingExerciseId(null)}
+            onStartRestTimer={() => setRestStartSignal((s) => s + 1)}
+          />
+        )}
+
+        {activeTab === 'tasks' && (
+          <TaskManager
+            tasks={tasks}
+            onAddTask={handleAddTask}
+            onUpdateTask={handleUpdateTask}
+            onDeleteTask={handleDeleteTask}
+            onToggleTask={handleToggleTask}
+          />
+        )}
+      </main>
+
+      {/* Built-In Floating Rest Timer (stays active even if user checks Exercise Visualizer mid-rest) */}
+      <RestTimer
+        defaultSeconds={settings.defaultRestSeconds}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={() =>
+          handleUpdateSettings({ soundEnabled: !settings.soundEnabled })
+        }
+        autoStartSignal={restStartSignal}
+      />
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Primary navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#18181b]/95 backdrop-blur-md border-t border-[#27272a] safe-pb"
+      >
+        <div className="grid grid-cols-4 h-16 max-w-md mx-auto px-2">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl transition ${
+                  active ? 'text-cyan-400' : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                <div
+                  className={`p-1.5 rounded-xl transition ${
+                    active ? 'bg-cyan-500/15' : ''
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-semibold leading-none">
+                  {item.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Settings & Backup Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
+        onResetAllData={handleResetAllData}
+      />
+    </div>
+  );
+}

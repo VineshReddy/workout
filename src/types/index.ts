@@ -1,0 +1,114 @@
+export type NavTab = 'dashboard' | 'exercises' | 'workout' | 'tasks';
+
+export type ExerciseCategory = 'Push' | 'Pull' | 'Legs';
+
+export type EquipmentBrand = 'Nautilus Instinct' | 'Matrix Functional Trainer';
+
+export type ExerciseId =
+  | 'seated-chest-press'
+  | 'seated-shoulder-press'
+  | 'pec-fly'
+  | 'cable-lateral-raise'
+  | 'lat-pulldown'
+  | 'cable-row'
+  | 'rear-delt-fly'
+  | 'cable-bicep-curl'
+  | 'rope-tricep-pushdown'
+  | 'leg-press'
+  | 'calf-raise'
+  | 'leg-extension'
+  | 'seated-leg-curl'
+  | 'lower-back-extension';
+
+export interface ExerciseDefinition {
+  id: ExerciseId;
+  name: string;
+  shortName: string;
+  category: ExerciseCategory;
+  equipment: string;
+  brand: EquipmentBrand;
+  posture: 'Seated' | 'Standing' | 'Seated / Standing';
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  exertionVerb: 'Push' | 'Pull' | 'Press' | 'Extend' | 'Curl' | 'Raise' | 'Squeeze';
+  /** Cycle duration in seconds at 1x speed */
+  cycleDurationSec: number;
+  /** Fraction of cycle spent in concentric exertion (0..1) */
+  exertionRatio: number;
+  cues: string[];
+  defaultSets: number;
+  defaultReps: number;
+  optional?: boolean;
+}
+
+export interface WorkoutSet {
+  id: string;
+  weight: number;
+  reps: number;
+  completed: boolean;
+}
+
+export interface LoggedExercise {
+  id: string;
+  exerciseId: ExerciseId;
+  sets: WorkoutSet[];
+  notes?: string;
+}
+
+export interface WorkoutSession {
+  /** YYYY-MM-DD local date key */
+  date: string;
+  exercises: LoggedExercise[];
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  description: string;
+  exerciseIds: ExerciseId[];
+  isCustom?: boolean;
+}
+
+export type TaskCategory = 'Gym' | 'Nutrition' | 'Quick Sets' | 'Personal';
+export type TaskPriority = 'Low' | 'Medium' | 'High';
+export type TaskRepeat = 'Once' | 'Daily' | 'Weekly';
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  category: TaskCategory;
+  priority: TaskPriority;
+  repeat: TaskRepeat;
+  completed: boolean;
+  /** YYYY-MM-DD when most recently completed */
+  completedDate?: string;
+  createdAt: string;
+}
+
+export interface BodyWeightEntry {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  weight: number;
+  note?: string;
+}
+
+export interface AppSettings {
+  showLowerBackExtension: boolean;
+  defaultRestSeconds: number;
+  soundEnabled: boolean;
+}
+
+export interface BackupPayload {
+  version: number;
+  exportedAt: string;
+  workouts: Record<string, WorkoutSession>;
+  bodyWeights: BodyWeightEntry[];
+  tasks: TaskItem[];
+  customTemplates: WorkoutTemplate[];
+  settings: AppSettings;
+}
