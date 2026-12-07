@@ -68,7 +68,16 @@ export interface WorkoutTemplate {
   name: string;
   description: string;
   exerciseIds: ExerciseId[];
+  /** Optional override for initial sets per exercise (e.g. 2 for Weeks 1-2 ramp-up) */
+  setsPerExercise?: number;
   isCustom?: boolean;
+}
+
+export interface DailyNutritionLog {
+  /** YYYY-MM-DD */
+  date: string;
+  calories: number;
+  protein: number;
 }
 
 export type TaskCategory = 'Gym' | 'Nutrition' | 'Quick Sets' | 'Personal';
@@ -101,6 +110,10 @@ export interface AppSettings {
   showLowerBackExtension: boolean;
   defaultRestSeconds: number;
   soundEnabled: boolean;
+  targetWeightLbs: number;
+  dailyCalorieGoal: number;
+  dailyProteinGoal: number;
+  weeklyWorkoutGoal: number;
 }
 
 export interface BackupPayload {
@@ -110,5 +123,6 @@ export interface BackupPayload {
   bodyWeights: BodyWeightEntry[];
   tasks: TaskItem[];
   customTemplates: WorkoutTemplate[];
+  nutritionLogs?: Record<string, DailyNutritionLog>;
   settings: AppSettings;
 }

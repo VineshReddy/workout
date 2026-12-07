@@ -16,6 +16,7 @@ import {
   AppSettings,
   BackupPayload,
   BodyWeightEntry,
+  DailyNutritionLog,
   ExerciseId,
   NavTab,
   TaskItem,
@@ -83,9 +84,18 @@ export default function App() {
   const [customTemplates, setCustomTemplates] = useLocalStorage<
     WorkoutTemplate[]
   >('ironpulse_templates_v1', []);
-  const [settings, setSettings] = useLocalStorage<AppSettings>(
+  const [nutritionLogs, setNutritionLogs] = useLocalStorage<
+    Record<string, DailyNutritionLog>
+  >('ironpulse_nutrition_v1', {});
+  const [rawSettings, setSettings] = useLocalStorage<AppSettings>(
     'ironpulse_settings_v1',
     DEFAULT_SETTINGS
+  );
+
+  // Merge with defaults so existing browsers seamlessly gain new goal settings
+  const settings = useMemo<AppSettings>(
+    () => ({ ...DEFAULT_SETTINGS, ...rawSettings }),
+    [rawSettings]
   );
 
   // Keep URL hash cleanly synced (GitHub Pages refresh-safe, zero BrowserRouter paths)
@@ -224,9 +234,16 @@ export default function App() {
     [setTasks]
   );
 
+  const handleUpdateNutrition = useCallback(
+    (date: string, log: DailyNutritionLog) => {
+      setNutritionLogs((prev) => ({ ...prev, [date]: log }));
+    },
+    [setNutritionLogs]
+  );
+
   const handleUpdateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
+      setSettings((prev) => ({ ...DEFAULT_SETTINGS, ...prev, ...patch }));
     },
     [setSettings]
   );
@@ -239,9 +256,10 @@ export default function App() {
       bodyWeights,
       tasks,
       customTemplates,
+      nutritionLogs,
       settings,
     };
-  }, [workouts, bodyWeights, tasks, customTemplates, settings]);
+  }, [workouts, bodyWeights, tasks, customTemplates, nutritionLogs, settings]);
 
   const handleImportBackup = useCallback(
     (payload: BackupPayload) => {
@@ -249,12 +267,23 @@ export default function App() {
       setBodyWeights(payload.bodyWeights);
       setTasks(payload.tasks);
       setCustomTemplates(payload.customTemplates);
+      if (payload.nutritionLogs) {
+        setNutritionLogs(payload.nutritionLogs);
+      }
       setSettings((prev) => ({
+        ...DEFAULT_SETTINGS,
         ...prev,
         ...(payload.settings ?? {}),
       }));
     },
-    [setWorkouts, setBodyWeights, setTasks, setCustomTemplates, setSettings]
+    [
+      setWorkouts,
+      setBodyWeights,
+      setTasks,
+      setCustomTemplates,
+      setNutritionLogs,
+      setSettings,
+    ]
   );
 
   const currentPayload = useMemo<BackupPayload>(
@@ -265,9 +294,10 @@ export default function App() {
       bodyWeights,
       tasks,
       customTemplates,
+      nutritionLogs,
       settings,
     }),
-    [workouts, bodyWeights, tasks, customTemplates, settings]
+    [workouts, bodyWeights, tasks, customTemplates, nutritionLogs, settings]
   );
 
   const cloudSync = useCloudSync({
@@ -280,8 +310,16 @@ export default function App() {
     setBodyWeights([]);
     setTasks(createStarterTasks());
     setCustomTemplates([]);
+    setNutritionLogs({});
     setSettings(DEFAULT_SETTINGS);
-  }, [setWorkouts, setBodyWeights, setTasks, setCustomTemplates, setSettings]);
+  }, [
+    setWorkouts,
+    setBodyWeights,
+    setTasks,
+    setCustomTemplates,
+    setNutritionLogs,
+    setSettings,
+  ]);
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#09090b] text-zinc-100 flex flex-col md:flex-row">
@@ -473,8 +511,11 @@ export default function App() {
             workouts={workouts}
             bodyWeights={bodyWeights}
             tasks={tasks}
+            nutritionLogs={nutritionLogs}
+            settings={settings}
             onAddBodyWeight={handleAddBodyWeight}
             onDeleteBodyWeight={handleDeleteBodyWeight}
+            onUpdateNutrition={handleUpdateNutrition}
             onQuickNavigate={navigateTo}
           />
         )}

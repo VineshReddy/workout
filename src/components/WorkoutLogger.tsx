@@ -112,10 +112,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     });
   };
 
-  const createInitialSetsForExercise = (exerciseId: ExerciseId): WorkoutSet[] => {
+  const createInitialSetsForExercise = (
+    exerciseId: ExerciseId,
+    setsOverride?: number
+  ): WorkoutSet[] => {
     const def = EXERCISE_MAP[exerciseId];
     const prev = getPreviousSets(exerciseId);
-    const count = prev.length > 0 ? prev.length : def?.defaultSets ?? 3;
+    const count =
+      setsOverride ?? (prev.length > 0 ? prev.length : def?.defaultSets ?? 3);
     return Array.from({ length: count }, (_, idx) => ({
       id: generateId('set'),
       weight: prev[idx]?.weight ?? prev[prev.length - 1]?.weight ?? 0,
@@ -159,7 +163,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       .map((exerciseId) => ({
         id: generateId('ex'),
         exerciseId,
-        sets: createInitialSetsForExercise(exerciseId),
+        sets: createInitialSetsForExercise(exerciseId, template.setsPerExercise),
       }));
 
     if (additions.length === 0) return;
@@ -442,6 +446,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                   {tpl.name}
                 </div>
                 <div className="text-[10px] text-zinc-500">
+                  {tpl.setsPerExercise ? `${tpl.setsPerExercise} sets · ` : ''}
                   {tpl.exerciseIds.length} exercises
                 </div>
               </button>
@@ -488,6 +493,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           {currentSession.exercises.map((loggedEx) => {
             const def = EXERCISE_MAP[loggedEx.exerciseId];
             const prevSets = getPreviousSets(loggedEx.exerciseId);
+            const repCeiling =
+              loggedEx.exerciseId === 'calf-raise' ||
+              loggedEx.exerciseId === 'cable-lateral-raise'
+                ? 15
+                : 12;
+            const readyToBumpWeight =
+              prevSets.length >= 2 &&
+              prevSets.every((s) => s.weight > 0 && s.reps >= repCeiling);
 
             return (
               <div
@@ -504,6 +517,12 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-800 text-zinc-300">
                         {def?.category}
                       </span>
+                      {readyToBumpWeight && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <TrendingUp className="w-2.5 h-2.5" />
+                          Hit {repCeiling}+ reps last time — bump +5–10 lbs!
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-zinc-400 mt-0.5 truncate">
                       {def?.equipment}

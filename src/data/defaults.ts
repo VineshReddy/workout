@@ -5,13 +5,46 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showLowerBackExtension: true,
   defaultRestSeconds: 90,
   soundEnabled: true,
+  targetWeightLbs: 150,
+  dailyCalorieGoal: 2550,
+  dailyProteinGoal: 130,
+  weeklyWorkoutGoal: 3,
 };
 
 export const BUILTIN_TEMPLATES: WorkoutTemplate[] = [
   {
+    id: 'ramp-up-a',
+    name: 'Ramp-Up A (Wk 1–2)',
+    description: '2 sets/exercise — build rhythm & form without burnout.',
+    setsPerExercise: 2,
+    exerciseIds: [
+      'leg-press',
+      'seated-chest-press',
+      'lat-pulldown',
+      'seated-leg-curl',
+      'cable-lateral-raise',
+      'rope-tricep-pushdown',
+    ],
+  },
+  {
+    id: 'ramp-up-b',
+    name: 'Ramp-Up B (Wk 1–2)',
+    description: '2 sets/exercise — alternate with Ramp-Up A, 3×/week.',
+    setsPerExercise: 2,
+    exerciseIds: [
+      'leg-extension',
+      'seated-shoulder-press',
+      'cable-row',
+      'pec-fly',
+      'rear-delt-fly',
+      'cable-bicep-curl',
+      'calf-raise',
+    ],
+  },
+  {
     id: 'full-body-a',
-    name: 'Full Body A',
-    description: 'Balanced push, pull & leg staples on Nautilus + Matrix.',
+    name: 'Full Body A (Wk 3+)',
+    description: '3 sets/exercise — push, pull & leg staples on Nautilus + Matrix.',
     exerciseIds: [
       'leg-press',
       'seated-chest-press',
@@ -23,8 +56,8 @@ export const BUILTIN_TEMPLATES: WorkoutTemplate[] = [
   },
   {
     id: 'full-body-b',
-    name: 'Full Body B',
-    description: 'Overhead press, rows, isolation legs & arms.',
+    name: 'Full Body B (Wk 3+)',
+    description: '3 sets/exercise — overhead press, rows, isolation legs & arms.',
     exerciseIds: [
       'leg-extension',
       'seated-shoulder-press',
@@ -70,7 +103,17 @@ export function createStarterTasks(): TaskItem[] {
   return [
     {
       id: 'starter-protein',
-      title: 'Hit 4–6 smaller high-protein meals',
+      title: 'Hit 130g protein & 2,550 kcal across 4–5 smaller meals',
+      dueDate: today,
+      category: 'Nutrition',
+      priority: 'High',
+      repeat: 'Daily',
+      completed: false,
+      createdAt: now,
+    },
+    {
+      id: 'starter-shake',
+      title: 'Daily growth shake (milk + whey + banana + peanut butter)',
       dueDate: today,
       category: 'Nutrition',
       priority: 'High',
@@ -80,7 +123,7 @@ export function createStarterTasks(): TaskItem[] {
     },
     {
       id: 'starter-weighin',
-      title: "Log today's body weight",
+      title: "Log today's morning body weight",
       dueDate: today,
       category: 'Gym',
       priority: 'Medium',
@@ -100,7 +143,7 @@ export function createStarterTasks(): TaskItem[] {
     },
     {
       id: 'starter-sleep',
-      title: 'Get 7–8 hours of sleep',
+      title: 'Get 7–8 hours of sleep for muscle recovery',
       dueDate: today,
       category: 'Personal',
       priority: 'High',

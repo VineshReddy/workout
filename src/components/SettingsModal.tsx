@@ -142,6 +142,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           customTemplates: Array.isArray(parsed.customTemplates)
             ? parsed.customTemplates
             : [],
+          nutritionLogs:
+            parsed.nutritionLogs && typeof parsed.nutritionLogs === 'object'
+              ? parsed.nutritionLogs
+              : {},
           settings: {
             ...settings,
             ...(parsed.settings ?? {}),
@@ -377,6 +381,94 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>{cloudSync.errorMessage ?? cloudNotice?.message}</span>
               </div>
             )}
+          </div>
+
+          {/* Lean Bulk & Training Goals */}
+          <div className="space-y-3 pt-2 border-t border-[#27272a]">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Lean-Bulk &amp; Training Goals
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                  Target Weight (lbs)
+                </label>
+                <input
+                  type="number"
+                  min={80}
+                  max={400}
+                  step="1"
+                  value={settings.targetWeightLbs}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v) && v >= 80 && v <= 400) {
+                      onUpdateSettings({ targetWeightLbs: v });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-xs font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                  Workouts / Week
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={7}
+                  value={settings.weeklyWorkoutGoal}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (Number.isFinite(v) && v >= 1 && v <= 7) {
+                      onUpdateSettings({ weeklyWorkoutGoal: v });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-xs font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                  Daily Calories (kcal)
+                </label>
+                <input
+                  type="number"
+                  min={1200}
+                  max={6000}
+                  step="50"
+                  value={settings.dailyCalorieGoal}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (Number.isFinite(v) && v >= 1200 && v <= 6000) {
+                      onUpdateSettings({ dailyCalorieGoal: v });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-xs font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                  Daily Protein (g)
+                </label>
+                <input
+                  type="number"
+                  min={50}
+                  max={350}
+                  step="5"
+                  value={settings.dailyProteinGoal}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (Number.isFinite(v) && v >= 50 && v <= 350) {
+                      onUpdateSettings({ dailyProteinGoal: v });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-xs font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Preferences */}

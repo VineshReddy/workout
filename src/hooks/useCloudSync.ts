@@ -64,6 +64,7 @@ export function useCloudSync({
     bodyWeights: currentPayload.bodyWeights,
     tasks: currentPayload.tasks,
     customTemplates: currentPayload.customTemplates,
+    nutritionLogs: currentPayload.nutritionLogs ?? {},
     settings: currentPayload.settings,
   });
 
