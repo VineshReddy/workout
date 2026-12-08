@@ -818,11 +818,45 @@ function drawStudioHUD(
   ctx.fillText('Secondary', 90, H - 10.5);
 }
 
-// ---------- 14 Equipment-Specific Upright Exercise Scenes ----------
+function drawDumbbell(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle = 0,
+  glow = 0,
+  scale = 1
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+
+  // Knurled chrome handle
+  ctx.fillStyle = '#a1a1aa';
+  drawRoundedRect(ctx, -12, -2.5, 24, 5, 2);
+  ctx.fill();
+
+  // Rubber round dumbbell heads
+  ctx.fillStyle = '#18181b';
+  ctx.strokeStyle = glow > 0.45 ? '#22d3ee' : '#52525b';
+  ctx.lineWidth = 1.6;
+  if (glow > 0.45) {
+    ctx.shadowColor = 'rgba(6, 182, 212, 0.5)';
+    ctx.shadowBlur = 7;
+  }
+  drawRoundedRect(ctx, -18, -10, 8, 20, 3);
+  ctx.fill();
+  ctx.stroke();
+  drawRoundedRect(ctx, 10, -10, 8, 20, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- 36 Equipment-Specific Upright Exercise Scenes ----------
 
 function resolveSceneKey(exercise: ExerciseDefinition): string {
   if (exercise.animationPreset) return exercise.animationPreset;
-  // Built-in IDs render their exact custom scene; unknown future IDs gracefully map by category
   const known = new Set([
     'seated-chest-press',
     'seated-shoulder-press',
@@ -838,6 +872,28 @@ function resolveSceneKey(exercise: ExerciseDefinition): string {
     'leg-extension',
     'seated-leg-curl',
     'lower-back-extension',
+    'incline-db-press',
+    'seated-db-shoulder-press',
+    'db-lateral-raise',
+    'band-lateral-raise',
+    'pull-ups',
+    'power-tower-chest-dips',
+    'one-arm-db-row',
+    'trx-inverted-row',
+    'cable-face-pull',
+    'db-bicep-curl',
+    'overhead-cable-tricep-ext',
+    'db-overhead-tricep-ext',
+    'db-goblet-squat',
+    'supported-sissy-squat',
+    'db-rdl',
+    'cable-glute-kickback',
+    'standing-db-calf-raise',
+    'incline-treadmill-walk',
+    'climbmill-intervals',
+    'battle-rope-waves',
+    'nexersys-boxing',
+    'spin-bike-ride',
   ]);
   if (known.has(exercise.id)) return exercise.id;
   if (exercise.category === 'Push') return 'seated-chest-press';
@@ -1782,6 +1838,908 @@ function renderExerciseScene(
       );
       drawTaperedLimb(ctx, shoulder, { x: 254, y: 196 }, 9, 6.5, 'front');
       drawJointCap(ctx, hip, 4.5);
+      break;
+    }
+
+    // 15. INCLINE DUMBBELL PRESS (Matrix Adjustable Bench + Dumbbells)
+    case 'incline-db-press': {
+      // Matrix adjustable bench frame on 35° incline
+      drawSteelBeam(ctx, { x: 162, y: FLOOR_Y - 4 }, { x: 196, y: 238 }, 8);
+      drawSteelBeam(ctx, { x: 184, y: 238 }, { x: 320, y: 238 }, 8);
+      drawSteelBeam(ctx, { x: 304, y: 238 }, { x: 304, y: FLOOR_Y - 4 }, 8);
+      drawFloorFoot(ctx, 162, 24);
+      drawFloorFoot(ctx, 304, 24);
+
+      drawCushionPad(ctx, 272, 228, 62, 14, 0.14); // Seat
+      drawCushionPad(ctx, 204, 184, 16, 102, -0.55); // 35-deg incline backrest
+
+      const hip: Vec2 = { x: 258, y: 218 };
+      const shoulder: Vec2 = { x: 204, y: 162 };
+      const knee: Vec2 = { x: 326, y: 234 };
+      const ankle: Vec2 = { x: 332, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 13, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 9, 5.5, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: 180, y: 132 }, 14.5);
+
+      const handStart: Vec2 = { x: 232, y: 158 };
+      const handEnd: Vec2 = { x: 244, y: 74 };
+      const hand: Vec2 = {
+        x: lerp(handStart.x, handEnd.x, p),
+        y: lerp(handStart.y, handEnd.y, p),
+      };
+
+      drawMotionGuide(ctx, { x: 274, y: handStart.y }, { x: 282, y: handEnd.y }, phase, p);
+      drawMuscleEnergy(ctx, 224, 174, 18, 12, glow, 'primary', -0.45);
+      drawMuscleEnergy(ctx, 206, 162, 12, 11, glow * 0.8, 'secondary');
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 46, 46, 1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawDumbbell(ctx, hand.x, hand.y, 0.1, glow, 1.05);
+      break;
+    }
+
+    // 16. SEATED DUMBBELL SHOULDER PRESS (Upright Adjustable Bench + Dumbbells)
+    case 'seated-db-shoulder-press': {
+      drawSteelBeam(ctx, { x: 210, y: 234 }, { x: 320, y: 234 }, 8);
+      drawSteelBeam(ctx, { x: 222, y: 234 }, { x: 222, y: FLOOR_Y - 4 }, 8);
+      drawSteelBeam(ctx, { x: 306, y: 234 }, { x: 306, y: FLOOR_Y - 4 }, 8);
+      drawFloorFoot(ctx, 222, 24);
+      drawFloorFoot(ctx, 306, 24);
+
+      drawCushionPad(ctx, 272, 224, 66, 15);
+      drawCushionPad(ctx, 232, 168, 16, 94, -0.1);
+
+      const hip: Vec2 = { x: 262, y: 212 };
+      const shoulder: Vec2 = { x: 252, y: 142 };
+      const knee: Vec2 = { x: 330, y: 222 };
+      const ankle: Vec2 = { x: 334, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 13, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 9, 5.5, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: 254, y: 104 }, 14.5);
+
+      const handStart: Vec2 = { x: 264, y: 136 };
+      const handEnd: Vec2 = { x: 258, y: 56 };
+      const hand: Vec2 = {
+        x: lerp(handStart.x, handEnd.x, p),
+        y: lerp(handStart.y, handEnd.y, p),
+      };
+
+      drawMotionGuide(ctx, { x: 298, y: handStart.y }, { x: 294, y: handEnd.y }, phase, p);
+      drawMuscleEnergy(ctx, shoulder.x + 2, shoulder.y - 4, 16, 14, glow, 'primary');
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 44, 44, 1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawDumbbell(ctx, hand.x, hand.y, 0, glow, 1.0);
+      break;
+    }
+
+    // 17. DUMBBELL & RESISTANCE BAND LATERAL RAISE (Standing front symmetric view)
+    case 'db-lateral-raise':
+    case 'band-lateral-raise': {
+      const isBand = resolveSceneKey(exercise) === 'band-lateral-raise';
+      const cx = W * 0.5;
+
+      drawTaperedLimb(ctx, { x: cx - 14, y: 204 }, { x: cx - 20, y: 258 }, 12, 8.5, 'front');
+      drawTaperedLimb(ctx, { x: cx - 20, y: 258 }, { x: cx - 22, y: FLOOR_Y - 8 }, 8.5, 5.5, 'front');
+      drawTaperedLimb(ctx, { x: cx + 14, y: 204 }, { x: cx + 20, y: 258 }, 12, 8.5, 'front');
+      drawTaperedLimb(ctx, { x: cx + 20, y: 258 }, { x: cx + 22, y: FLOOR_Y - 8 }, 8.5, 5.5, 'front');
+      drawShoe(ctx, { x: cx - 22, y: FLOOR_Y - 8 }, -1);
+      drawShoe(ctx, { x: cx + 22, y: FLOOR_Y - 8 }, 1);
+
+      drawFrontTorso(ctx, cx, 120, 206, 30, 19);
+      drawAthleticHead(ctx, { x: cx, y: 118 }, { x: cx, y: 86 }, 14.5);
+
+      const startA = Math.PI * 0.46;
+      const endA = 0.02;
+      const a = lerp(startA, endA, p);
+
+      const lShoulder: Vec2 = { x: cx - 29, y: 128 };
+      const rShoulder: Vec2 = { x: cx + 29, y: 128 };
+      const lElbow: Vec2 = { x: lShoulder.x - Math.cos(a) * 44, y: lShoulder.y + Math.sin(a) * 44 };
+      const rElbow: Vec2 = { x: rShoulder.x + Math.cos(a) * 44, y: rShoulder.y + Math.sin(a) * 44 };
+      const lHand: Vec2 = { x: lShoulder.x - Math.cos(a - 0.06) * 86, y: lShoulder.y + Math.sin(a - 0.06) * 86 };
+      const rHand: Vec2 = { x: rShoulder.x + Math.cos(a - 0.06) * 86, y: rShoulder.y + Math.sin(a - 0.06) * 86 };
+
+      drawMotionGuide(
+        ctx,
+        { x: rShoulder.x + Math.cos(startA) * 94, y: rShoulder.y + Math.sin(startA) * 94 },
+        { x: rShoulder.x + Math.cos(endA) * 94, y: rShoulder.y + Math.sin(endA) * 94 },
+        phase,
+        p
+      );
+
+      if (isBand) {
+        // Elastic resistance band looped under both shoes to both hands
+        ctx.save();
+        ctx.strokeStyle = glow > 0.45 ? '#10b981' : '#06b6d4';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(lHand.x, lHand.y);
+        ctx.lineTo(cx - 22, FLOOR_Y - 3);
+        ctx.lineTo(cx + 22, FLOOR_Y - 3);
+        ctx.lineTo(rHand.x, rHand.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawMuscleEnergy(ctx, lShoulder.x - 4, lShoulder.y - 2, 15, 13, glow, 'primary');
+      drawMuscleEnergy(ctx, rShoulder.x + 4, rShoulder.y - 2, 15, 13, glow, 'primary');
+
+      drawTaperedLimb(ctx, lShoulder, lElbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, lElbow, lHand, 7.5, 5.5, 'front');
+      drawTaperedLimb(ctx, rShoulder, rElbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, rElbow, rHand, 7.5, 5.5, 'front');
+
+      if (!isBand) {
+        drawDumbbell(ctx, lHand.x, lHand.y, Math.PI * 0.5 - a, glow, 0.9);
+        drawDumbbell(ctx, rHand.x, rHand.y, a - Math.PI * 0.5, glow, 0.9);
+      } else {
+        drawGripHandle(ctx, lHand.x, lHand.y, glow);
+        drawGripHandle(ctx, rHand.x, rHand.y, glow);
+      }
+      break;
+    }
+
+    // 18. PULL-UPS (TAG Power Tower / Matrix Pull-Up Bar)
+    case 'pull-ups': {
+      const cx = W * 0.5;
+      // TAG Power Tower upright uprights & overhead pull-up bar
+      drawSteelBeam(ctx, { x: cx - 104, y: FLOOR_Y - 4 }, { x: cx - 104, y: 66 }, 9);
+      drawSteelBeam(ctx, { x: cx + 104, y: FLOOR_Y - 4 }, { x: cx + 104, y: 66 }, 9);
+      drawSteelBeam(ctx, { x: cx - 118, y: 68 }, { x: cx + 118, y: 68 }, 7);
+      drawFloorFoot(ctx, cx - 104, 28);
+      drawFloorFoot(ctx, cx + 104, 28);
+
+      const liftY = lerp(0, -68, p);
+      const shoulderY = 178 + liftY;
+      const hipY = 254 + liftY;
+
+      drawMotionGuide(ctx, { x: cx + 82, y: 178 }, { x: cx + 82, y: 110 }, phase, p);
+
+      // Suspended crossed/bent legs
+      drawTaperedLimb(ctx, { x: cx - 12, y: hipY }, { x: cx - 18, y: hipY + 46 }, 11, 8, 'front');
+      drawTaperedLimb(ctx, { x: cx + 12, y: hipY }, { x: cx + 18, y: hipY + 46 }, 11, 8, 'front');
+
+      drawFrontTorso(ctx, cx, shoulderY, hipY, 32, 20);
+      drawAthleticHead(ctx, { x: cx, y: shoulderY - 2 }, { x: cx, y: shoulderY - 34 }, 14.5);
+
+      // Bilateral Lat Energy Glow
+      drawMuscleEnergy(ctx, cx - 25, shoulderY + 34, 15, 25, glow, 'primary', 0.16);
+      drawMuscleEnergy(ctx, cx + 25, shoulderY + 34, 15, 25, glow, 'primary', -0.16);
+
+      const lHand: Vec2 = { x: cx - 54, y: 68 };
+      const rHand: Vec2 = { x: cx + 54, y: 68 };
+      const lShoulder: Vec2 = { x: cx - 30, y: shoulderY + 6 };
+      const rShoulder: Vec2 = { x: cx + 30, y: shoulderY + 6 };
+
+      const lElbow = solveIK(lShoulder.x, lShoulder.y, lHand.x, lHand.y, 56, 56, -1);
+      const rElbow = solveIK(rShoulder.x, rShoulder.y, rHand.x, rHand.y, 56, 56, 1);
+
+      drawTaperedLimb(ctx, lShoulder, lElbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, lElbow, lHand, 7.5, 5.5, 'front');
+      drawTaperedLimb(ctx, rShoulder, rElbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, rElbow, rHand, 7.5, 5.5, 'front');
+      drawMuscleEnergy(ctx, (lShoulder.x + lElbow.x) / 2, (lShoulder.y + lElbow.y) / 2, 10, 8, glow * 0.7, 'secondary');
+      drawMuscleEnergy(ctx, (rShoulder.x + rElbow.x) / 2, (rShoulder.y + rElbow.y) / 2, 10, 8, glow * 0.7, 'secondary');
+      drawGripHandle(ctx, lHand.x, lHand.y, glow);
+      drawGripHandle(ctx, rHand.x, rHand.y, glow);
+      break;
+    }
+
+    // 19. CHEST DIPS (TAG Power Tower Parallel Dip Bars)
+    case 'power-tower-chest-dips': {
+      // Power Tower upright & horizontal dip bar
+      drawSteelBeam(ctx, { x: 186, y: FLOOR_Y - 4 }, { x: 186, y: 74 }, 9);
+      drawSteelBeam(ctx, { x: 186, y: 174 }, { x: 314, y: 174 }, 8);
+      drawFloorFoot(ctx, 186, 30);
+
+      const liftY = lerp(38, -14, p);
+      const hand: Vec2 = { x: 276, y: 174 };
+      const shoulder: Vec2 = { x: 288, y: 136 + liftY };
+      const hip: Vec2 = { x: 266, y: 204 + liftY };
+      const knee: Vec2 = { x: 278, y: 256 + liftY * 0.5 };
+
+      drawMotionGuide(ctx, { x: 344, y: 174 }, { x: 344, y: 122 }, phase, p);
+
+      drawTaperedLimb(ctx, hip, knee, 12.5, 9, 'front');
+      drawTaperedLimb(ctx, knee, { x: 252, y: knee.y + 34 }, 8.5, 5.5, 'front');
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 12, y: shoulder.y - 34 }, 14.5);
+
+      // Lower Pecs & Triceps Glow
+      drawMuscleEnergy(ctx, shoulder.x + 8, shoulder.y + 18, 16, 12, glow, 'primary');
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 44, 44, -1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawMuscleEnergy(
+        ctx,
+        (shoulder.x + elbow.x) / 2,
+        (shoulder.y + elbow.y) / 2,
+        12,
+        9,
+        glow * 0.85,
+        'secondary'
+      );
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawGripHandle(ctx, hand.x, hand.y, glow);
+      break;
+    }
+
+    // 20. ONE-ARM DUMBBELL ROW (Matrix Adjustable Bench + Dumbbell)
+    case 'one-arm-db-row': {
+      // Flat Matrix bench
+      drawSteelBeam(ctx, { x: 162, y: 234 }, { x: 326, y: 234 }, 8);
+      drawSteelBeam(ctx, { x: 178, y: 234 }, { x: 178, y: FLOOR_Y - 4 }, 8);
+      drawSteelBeam(ctx, { x: 310, y: 234 }, { x: 310, y: FLOOR_Y - 4 }, 8);
+      drawFloorFoot(ctx, 178, 22);
+      drawFloorFoot(ctx, 310, 22);
+      drawCushionPad(ctx, 244, 224, 172, 16);
+
+      // Athlete leaning forward with braced hand on bench & planted outside leg
+      const hip: Vec2 = { x: 318, y: 176 };
+      const shoulder: Vec2 = { x: 242, y: 158 };
+      const ankle: Vec2 = { x: 344, y: FLOOR_Y - 8 };
+      const knee: Vec2 = { x: 328, y: 244 };
+
+      // Supporting knee on bench (back depth)
+      drawTaperedLimb(ctx, hip, { x: 288, y: 214 }, 11, 8, 'back');
+      // Supporting arm braced on bench (back depth)
+      drawTaperedLimb(ctx, shoulder, { x: 204, y: 216 }, 9, 6.5, 'back');
+
+      // Planted outside leg
+      drawTaperedLimb(ctx, hip, knee, 13, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 9, 5.5, 'front');
+      drawShoe(ctx, ankle, -1);
+
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(ctx, shoulder, { x: 206, y: 146 }, 14);
+
+      const handStart: Vec2 = { x: 252, y: 256 };
+      const handEnd: Vec2 = { x: 296, y: 190 };
+      const hand: Vec2 = {
+        x: lerp(handStart.x, handEnd.x, p),
+        y: lerp(handStart.y, handEnd.y, p),
+      };
+
+      drawMotionGuide(ctx, { x: 224, y: handStart.y }, { x: 268, y: handEnd.y }, phase, p);
+      drawMuscleEnergy(ctx, 276, 164, 22, 13, glow, 'primary', 0.2);
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 48, 48, 1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawDumbbell(ctx, hand.x, hand.y, 0.08, glow, 1.05);
+      break;
+    }
+
+    // 21. TRX SUSPENSION ROW (Overhead TRX Straps)
+    case 'trx-inverted-row': {
+      const anchor: Vec2 = { x: 164, y: 36 };
+      drawSteelBeam(ctx, { x: 120, y: 32 }, { x: 220, y: 32 }, 7);
+
+      const ankle: Vec2 = { x: 208, y: FLOOR_Y - 8 };
+      const bodyAngle = lerp(-0.48, -0.96, p); // leaned back -> pulled tall to handles
+      const hip: Vec2 = {
+        x: ankle.x + Math.cos(bodyAngle) * 114,
+        y: ankle.y + Math.sin(bodyAngle) * 114,
+      };
+      const shoulder: Vec2 = {
+        x: hip.x + Math.cos(bodyAngle) * 74,
+        y: hip.y + Math.sin(bodyAngle) * 74,
+      };
+      const hand: Vec2 = {
+        x: lerp(272, 232, p),
+        y: lerp(180, 146, p),
+      };
+
+      // Yellow/black TRX webbing strap
+      ctx.save();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y);
+      ctx.lineTo(hand.x, hand.y);
+      ctx.stroke();
+      ctx.restore();
+
+      drawMotionGuide(ctx, { x: 356, y: 206 }, { x: 300, y: 124 }, phase, p);
+
+      drawTaperedLimb(ctx, hip, ankle, 12.5, 7, 'front');
+      drawShoe(ctx, ankle, -1, -0.5);
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(
+        ctx,
+        shoulder,
+        {
+          x: shoulder.x + Math.cos(bodyAngle) * 32,
+          y: shoulder.y + Math.sin(bodyAngle) * 32,
+        },
+        14
+      );
+
+      drawMuscleEnergy(ctx, shoulder.x + 10, shoulder.y + 14, 15, 20, glow, 'primary', bodyAngle);
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 46, 44, -1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawGripHandle(ctx, hand.x, hand.y, glow);
+      break;
+    }
+
+    // 22. CABLE FACE PULL (Matrix High Pulley + Rope to Forehead)
+    case 'cable-face-pull': {
+      drawWeightStack(ctx, 64, FLOOR_Y, 44, 198, p, '#06b6d4');
+      drawSteelBeam(ctx, { x: 136, y: 48 }, { x: 136, y: FLOOR_Y - 4 }, 9);
+      drawFloorFoot(ctx, 136, 26);
+
+      const pulley: Vec2 = { x: 144, y: 106 };
+      drawSpinningPulley(ctx, 136, 60, 7, spin);
+      drawSpinningPulley(ctx, pulley.x, pulley.y, 9, spin);
+
+      const hip: Vec2 = { x: 356, y: 204 };
+      const shoulder: Vec2 = { x: 358, y: 124 };
+      const knee: Vec2 = { x: 348, y: 258 };
+      const ankle: Vec2 = { x: 354, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 12.5, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 8.5, 5.5, 'front');
+      drawShoe(ctx, ankle, -1);
+
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(ctx, shoulder, { x: 356, y: 88 }, 14.5);
+
+      const handStart: Vec2 = { x: 266, y: 112 };
+      const handEnd: Vec2 = { x: 342, y: 92 };
+      const hand: Vec2 = {
+        x: lerp(handStart.x, handEnd.x, p),
+        y: lerp(handStart.y, handEnd.y, p),
+      };
+
+      drawMotionGuide(ctx, { x: handStart.x, y: 76 }, { x: handEnd.x, y: 66 }, phase, p);
+      drawCable(ctx, [{ x: 86, y: 114 }, { x: 136, y: 60 }, pulley, hand], glow);
+
+      drawMuscleEnergy(ctx, shoulder.x + 8, shoulder.y - 2, 16, 13, glow, 'primary');
+      drawMuscleEnergy(ctx, shoulder.x + 12, shoulder.y + 16, 13, 12, glow * 0.72, 'secondary');
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 46, 44, -1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawGripHandle(ctx, hand.x, hand.y, glow);
+      break;
+    }
+
+    // 23. STANDING DUMBBELL BICEP / HAMMER CURL (Free Weights)
+    case 'db-bicep-curl': {
+      const hip: Vec2 = { x: 274, y: 204 };
+      const shoulder: Vec2 = { x: 276, y: 124 };
+      const knee: Vec2 = { x: 274, y: 258 };
+      const ankle: Vec2 = { x: 276, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, { x: hip.x - 5, y: hip.y }, { x: knee.x - 5, y: knee.y }, 11, 8, 'back');
+      drawTaperedLimb(ctx, { x: knee.x - 5, y: knee.y }, { x: ankle.x - 5, y: ankle.y }, 8, 5, 'back');
+      drawTaperedLimb(ctx, hip, knee, 12.5, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 8.5, 5.5, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: 278, y: 88 }, 14.5);
+
+      const elbow: Vec2 = { x: 282, y: 174 };
+      const startA = Math.PI * 0.42;
+      const endA = -Math.PI * 0.34;
+      const curlA = lerp(startA, endA, p);
+      const hand: Vec2 = {
+        x: elbow.x + Math.cos(curlA) * 48,
+        y: elbow.y + Math.sin(curlA) * 48,
+      };
+
+      drawMotionGuide(
+        ctx,
+        { x: elbow.x + Math.cos(startA) * 60, y: elbow.y + Math.sin(startA) * 60 },
+        { x: elbow.x + Math.cos(endA) * 60, y: elbow.y + Math.sin(endA) * 60 },
+        phase,
+        p
+      );
+
+      drawMuscleEnergy(ctx, 286, 150, 14, 18, glow, 'primary');
+      drawMuscleEnergy(ctx, (elbow.x + hand.x) / 2, (elbow.y + hand.y) / 2, 11, 8, glow * 0.6, 'secondary', curlA);
+
+      drawTaperedLimb(ctx, shoulder, elbow, 10.5, 8, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 8, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      drawDumbbell(ctx, hand.x, hand.y, curlA + Math.PI * 0.5, glow, 1.0);
+      break;
+    }
+
+    // 24. OVERHEAD TRICEP EXTENSION (Cable Rope & Dumbbell Long-Head Stretch)
+    case 'overhead-cable-tricep-ext':
+    case 'db-overhead-tricep-ext': {
+      const isCable = resolveSceneKey(exercise) === 'overhead-cable-tricep-ext';
+      const baseX = isCable ? 316 : 276;
+
+      if (isCable) {
+        drawWeightStack(ctx, 64, FLOOR_Y, 44, 198, p, '#06b6d4');
+        drawSteelBeam(ctx, { x: 136, y: 48 }, { x: 136, y: FLOOR_Y - 4 }, 9);
+        drawFloorFoot(ctx, 136, 26);
+        drawSpinningPulley(ctx, 136, 60, 7, spin);
+        drawSpinningPulley(ctx, 144, 140, 9, spin);
+      }
+
+      const hip: Vec2 = { x: baseX, y: 204 };
+      const shoulder: Vec2 = { x: baseX + 4, y: 124 };
+      const knee: Vec2 = { x: baseX + 6, y: 258 };
+      const ankle: Vec2 = { x: baseX, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 12.5, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 8.5, 5.5, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 4, y: 88 }, 14.5);
+
+      // Upper arm pointed high overhead; forearm extends smoothly from behind head to straight up/forward
+      const elbow: Vec2 = { x: shoulder.x + 12, y: 78 };
+      const startA = Math.PI * 0.88; // behind head (deep long-head stretch)
+      const endA = isCable ? -0.18 : -Math.PI * 0.45; // extended straight overhead/forward
+      const extA = lerp(startA, endA, p);
+      const hand: Vec2 = {
+        x: elbow.x + Math.cos(extA) * 46,
+        y: elbow.y + Math.sin(extA) * 46,
+      };
+
+      drawMotionGuide(
+        ctx,
+        { x: elbow.x + Math.cos(startA) * 56, y: elbow.y + Math.sin(startA) * 56 },
+        { x: elbow.x + Math.cos(endA) * 56, y: elbow.y + Math.sin(endA) * 56 },
+        phase,
+        p
+      );
+
+      if (isCable) {
+        drawCable(ctx, [{ x: 86, y: 114 }, { x: 136, y: 60 }, { x: 144, y: 140 }, hand], glow);
+      }
+
+      // Blazing Long Head of Triceps along underside of raised upper arm
+      drawMuscleEnergy(ctx, shoulder.x + 2, 102, 13, 21, glow, 'primary', 0.25);
+
+      drawTaperedLimb(ctx, shoulder, elbow, 10.5, 8, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 8, 5.5, 'front');
+      drawJointCap(ctx, shoulder, 4.5);
+      drawJointCap(ctx, elbow, 4);
+      if (isCable) {
+        drawGripHandle(ctx, hand.x, hand.y, glow);
+      } else {
+        drawDumbbell(ctx, hand.x, hand.y, extA, glow, 1.0);
+      }
+      break;
+    }
+
+    // 25. DUMBBELL GOBLET SQUAT (Standing Free-Weight Squat)
+    case 'db-goblet-squat': {
+      const ankle: Vec2 = { x: 274, y: FLOOR_Y - 8 };
+      // p=0 is bottom squat (effort drives UP to p=1 standing tall!)
+      const hip: Vec2 = { x: lerp(226, 272, p), y: lerp(244, 186, p) };
+      const knee: Vec2 = { x: lerp(304, 278, p), y: lerp(246, 250, p) };
+      const shoulder: Vec2 = { x: hip.x + lerp(28, 4, p), y: hip.y - lerp(66, 78, p) };
+
+      drawMotionGuide(ctx, { x: 344, y: 178 }, { x: 344, y: 108 }, phase, p);
+
+      // Back leg depth
+      drawTaperedLimb(ctx, { x: hip.x - 5, y: hip.y }, { x: knee.x - 5, y: knee.y }, 12, 8.5, 'back');
+      drawTaperedLimb(ctx, { x: knee.x - 5, y: knee.y }, { x: ankle.x - 5, y: ankle.y }, 8.5, 5.5, 'back');
+
+      // Quads & Glutes Energy Glow
+      drawMuscleEnergy(
+        ctx,
+        (hip.x + knee.x) / 2,
+        (hip.y + knee.y) / 2 - 6,
+        24,
+        13,
+        glow,
+        'primary',
+        Math.atan2(knee.y - hip.y, knee.x - hip.x)
+      );
+      drawMuscleEnergy(ctx, hip.x - 10, hip.y + 4, 16, 13, glow * 0.85, 'secondary');
+
+      drawTaperedLimb(ctx, hip, knee, 14, 10, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 10, 6, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 8, y: shoulder.y - 34 }, 14.5);
+
+      // Hands cupping vertical dumbbell tightly at chest
+      const hand: Vec2 = { x: shoulder.x + 26, y: shoulder.y + 20 };
+      const elbow: Vec2 = { x: shoulder.x + 6, y: shoulder.y + 40 };
+      drawTaperedLimb(ctx, shoulder, elbow, 9.5, 7, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7, 5.5, 'front');
+      drawDumbbell(ctx, hand.x + 4, hand.y, Math.PI * 0.5, glow, 1.1);
+      break;
+    }
+
+    // 26. SUPPORTED SISSY SQUAT (Wheeled TAG Sissy Squat Station)
+    case 'supported-sissy-squat': {
+      // TAG Sissy Squat wheeled base, foot plate & shin bolster pad
+      drawSteelBeam(ctx, { x: 204, y: FLOOR_Y - 6 }, { x: 344, y: FLOOR_Y - 6 }, 8);
+      drawSteelBeam(ctx, { x: 266, y: FLOOR_Y - 6 }, { x: 266, y: 244 }, 8);
+      drawCushionPad(ctx, 256, 248, 22, 16); // Rear calf/shin bolster
+      drawCushionPad(ctx, 294, 294, 20, 12); // Front ankle roller
+
+      const ankle: Vec2 = { x: 280, y: FLOOR_Y - 12 };
+      const knee: Vec2 = { x: 274, y: 248 };
+      // Hips & torso stay straight-aligned leaning cleanly back -> extending upright
+      const thighA = lerp(-Math.PI * 0.86, -Math.PI * 0.52, p);
+      const hip: Vec2 = {
+        x: knee.x + Math.cos(thighA) * 76,
+        y: knee.y + Math.sin(thighA) * 76,
+      };
+      const shoulder: Vec2 = {
+        x: hip.x + Math.cos(thighA + 0.12) * 72,
+        y: hip.y + Math.sin(thighA + 0.12) * 72,
+      };
+
+      drawMotionGuide(ctx, { x: 186, y: 196 }, { x: 272, y: 102 }, phase, p);
+
+      drawMuscleEnergy(
+        ctx,
+        (hip.x + knee.x) / 2 + 4,
+        (hip.y + knee.y) / 2 - 4,
+        26,
+        13,
+        glow,
+        'primary',
+        thighA
+      );
+
+      drawTaperedLimb(ctx, knee, ankle, 10, 6.5, 'front');
+      drawTaperedLimb(ctx, hip, knee, 14, 10, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 4, y: shoulder.y - 32 }, 14.5);
+      // Arms crossed at chest for balance
+      drawTaperedLimb(ctx, shoulder, { x: shoulder.x + 22, y: shoulder.y + 24 }, 9, 6.5, 'front');
+      drawJointCap(ctx, knee, 5);
+      break;
+    }
+
+    // 27. DUMBBELL ROMANIAN DEADLIFT (RDL — Standing Hip Hinge)
+    case 'db-rdl': {
+      const ankle: Vec2 = { x: 274, y: FLOOR_Y - 8 };
+      const knee: Vec2 = { x: 272, y: 248 };
+      // p=0 is hinged stretch, p=1 is tall hip extension lockout
+      const hip: Vec2 = { x: lerp(236, 272, p), y: lerp(188, 182, p) };
+      const torsoA = lerp(-0.14, -Math.PI * 0.5, p);
+      const shoulder: Vec2 = {
+        x: hip.x + Math.cos(torsoA) * 76,
+        y: hip.y + Math.sin(torsoA) * 76,
+      };
+
+      drawMotionGuide(ctx, { x: 354, y: 244 }, { x: 320, y: 184 }, phase, p);
+
+      // Glowing Hamstrings (primary) & Glutes (secondary)
+      drawMuscleEnergy(ctx, (hip.x + knee.x) / 2 - 10, (hip.y + knee.y) / 2, 13, 26, glow, 'primary', 0.2);
+      drawMuscleEnergy(ctx, hip.x - 10, hip.y + 4, 16, 13, glow * 0.85, 'secondary');
+
+      drawTaperedLimb(ctx, hip, knee, 14, 10, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 10, 6, 'front');
+      drawShoe(ctx, ankle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(
+        ctx,
+        shoulder,
+        {
+          x: shoulder.x + Math.cos(torsoA) * 32,
+          y: shoulder.y + Math.sin(torsoA) * 32,
+        },
+        14
+      );
+
+      // Arms hang straight down keeping dumbbells close to legs
+      const hand: Vec2 = { x: shoulder.x + 6, y: shoulder.y + 84 };
+      drawTaperedLimb(ctx, shoulder, { x: shoulder.x + 4, y: shoulder.y + 44 }, 9.5, 7, 'front');
+      drawTaperedLimb(ctx, { x: shoulder.x + 4, y: shoulder.y + 44 }, hand, 7, 5.5, 'front');
+      drawDumbbell(ctx, hand.x, hand.y, 0.1, glow, 1.05);
+      break;
+    }
+
+    // 28. STANDING CABLE GLUTE KICKBACK (Matrix Low Pulley + Ankle Strap)
+    case 'cable-glute-kickback': {
+      drawWeightStack(ctx, 64, FLOOR_Y, 44, 198, p, '#10b981');
+      drawSteelBeam(ctx, { x: 136, y: 48 }, { x: 136, y: FLOOR_Y - 4 }, 9);
+      drawFloorFoot(ctx, 136, 26);
+
+      const lowPulley: Vec2 = { x: 144, y: 280 };
+      drawSpinningPulley(ctx, 136, 60, 7, spin);
+      drawSpinningPulley(ctx, lowPulley.x, lowPulley.y, 9, spin);
+
+      // Athlete standing facing column holding frame upright
+      const hip: Vec2 = { x: 256, y: 194 };
+      const shoulder: Vec2 = { x: 242, y: 122 };
+      const standKnee: Vec2 = { x: 254, y: 252 };
+      const standAnkle: Vec2 = { x: 256, y: FLOOR_Y - 8 };
+
+      // Standing leg
+      drawTaperedLimb(ctx, hip, standKnee, 12.5, 9, 'back');
+      drawTaperedLimb(ctx, standKnee, standAnkle, 8.5, 5.5, 'back');
+      drawShoe(ctx, standAnkle, -1);
+
+      // Working leg sweeping straight back
+      const kickA = lerp(Math.PI * 0.52, Math.PI * 0.16, p);
+      const workKnee: Vec2 = {
+        x: hip.x + Math.cos(kickA) * 58,
+        y: hip.y + Math.sin(kickA) * 58,
+      };
+      const workAnkle: Vec2 = {
+        x: hip.x + Math.cos(kickA - 0.05) * 112,
+        y: hip.y + Math.sin(kickA - 0.05) * 112,
+      };
+
+      drawMotionGuide(
+        ctx,
+        { x: hip.x + Math.cos(Math.PI * 0.52) * 118, y: hip.y + Math.sin(Math.PI * 0.52) * 118 },
+        { x: hip.x + Math.cos(Math.PI * 0.16) * 118, y: hip.y + Math.sin(Math.PI * 0.16) * 118 },
+        phase,
+        p
+      );
+      drawCable(ctx, [{ x: 86, y: 114 }, { x: 136, y: 60 }, lowPulley, workAnkle], glow);
+
+      // Blazing Glute Energy
+      drawMuscleEnergy(ctx, hip.x + 12, hip.y + 4, 18, 15, glow, 'primary');
+
+      drawTaperedLimb(ctx, hip, workKnee, 13.5, 9.5, 'front');
+      drawTaperedLimb(ctx, workKnee, workAnkle, 9.5, 6, 'front');
+      drawShoe(ctx, workAnkle, -1, kickA - Math.PI * 0.5);
+
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x - 6, y: 88 }, 14.5);
+      // Holding Matrix upright frame for balance
+      drawTaperedLimb(ctx, shoulder, { x: 190, y: 140 }, 9, 7, 'front');
+      drawTaperedLimb(ctx, { x: 190, y: 140 }, { x: 140, y: 134 }, 7, 5.5, 'front');
+      drawGripHandle(ctx, workAnkle.x, workAnkle.y, glow);
+      break;
+    }
+
+    // 29. STANDING DUMBBELL CALF RAISE (Step Platform + Dumbbells)
+    case 'standing-db-calf-raise': {
+      // Raised studio step platform
+      drawCushionPad(ctx, 276, FLOOR_Y - 10, 96, 20);
+
+      const liftY = lerp(6, -18, p);
+      const ankle: Vec2 = { x: 274, y: FLOOR_Y - 26 + liftY };
+      const knee: Vec2 = { x: 274, y: 234 + liftY };
+      const hip: Vec2 = { x: 274, y: 174 + liftY };
+      const shoulder: Vec2 = { x: 276, y: 102 + liftY };
+
+      drawMotionGuide(ctx, { x: 334, y: 180 }, { x: 334, y: 146 }, phase, p);
+
+      drawMuscleEnergy(ctx, 266, 256 + liftY, 12, 22, glow, 'primary');
+      drawTaperedLimb(ctx, hip, knee, 13.5, 9.5, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 10.5, 6, 'front');
+      drawShoe(ctx, ankle, 1, lerp(-0.18, 0.36, p));
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: 278, y: 66 + liftY }, 14.5);
+
+      const hand: Vec2 = { x: 278, y: 184 + liftY };
+      drawTaperedLimb(ctx, shoulder, { x: 276, y: 144 + liftY }, 9.5, 7, 'front');
+      drawTaperedLimb(ctx, { x: 276, y: 144 + liftY }, hand, 7, 5.5, 'front');
+      drawDumbbell(ctx, hand.x, hand.y, 0.08, glow, 1.0);
+      break;
+    }
+
+    // 30. INCLINE TREADMILL WALK & CLIMBMILL STAIR CLIMBER
+    case 'incline-treadmill-walk':
+    case 'climbmill-intervals': {
+      const isStairs = resolveSceneKey(exercise) === 'climbmill-intervals';
+      const stride = Math.sin(p * Math.PI * 2);
+
+      // Console & handrails
+      drawSteelBeam(ctx, { x: 344, y: FLOOR_Y - 4 }, { x: 360, y: 112 }, 9);
+      drawSteelBeam(ctx, { x: 360, y: 112 }, { x: 318, y: 124 }, 7);
+      drawCushionPad(ctx, 354, 106, 36, 18, -0.45); // Touchscreen console
+
+      if (isStairs) {
+        // Animated stair steps
+        const stepShift = (p * 3) % 1;
+        for (let i = 0; i < 4; i++) {
+          const sx = 200 + (i - stepShift) * 34;
+          const sy = FLOOR_Y - 12 - (i - stepShift) * 24;
+          if (sy < FLOOR_Y && sy > 200) {
+            drawCushionPad(ctx, sx, sy, 42, 10);
+          }
+        }
+      } else {
+        // Inclined treadmill deck
+        drawSteelBeam(ctx, { x: 162, y: FLOOR_Y - 6 }, { x: 356, y: FLOOR_Y - 36 }, 12);
+        drawFloorFoot(ctx, 174, 24);
+        drawFloorFoot(ctx, 344, 24);
+      }
+
+      const hip: Vec2 = { x: 266, y: 182 - Math.abs(stride) * 6 };
+      const shoulder: Vec2 = { x: 272, y: 110 - Math.abs(stride) * 6 };
+
+      const fKnee: Vec2 = { x: hip.x + stride * 26 + 8, y: hip.y + 52 - Math.max(0, stride) * 16 };
+      const fAnkle: Vec2 = { x: hip.x + stride * 42, y: FLOOR_Y - 26 - Math.max(0, stride) * 24 };
+      const bKnee: Vec2 = { x: hip.x - stride * 26 + 8, y: hip.y + 52 - Math.max(0, -stride) * 16 };
+      const bAnkle: Vec2 = { x: hip.x - stride * 42, y: FLOOR_Y - 26 - Math.max(0, -stride) * 24 };
+
+      drawTaperedLimb(ctx, hip, bKnee, 12, 8.5, 'back');
+      drawTaperedLimb(ctx, bKnee, bAnkle, 8.5, 5.5, 'back');
+      drawShoe(ctx, bAnkle, 1);
+
+      drawMuscleEnergy(ctx, (hip.x + fKnee.x) / 2, (hip.y + fKnee.y) / 2, 16, 20, 0.4 + glow * 0.4, 'primary');
+      drawTaperedLimb(ctx, hip, fKnee, 13, 9, 'front');
+      drawTaperedLimb(ctx, fKnee, fAnkle, 9, 5.5, 'front');
+      drawShoe(ctx, fAnkle, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 4, y: shoulder.y - 34 }, 14.5);
+
+      // Swinging athletic arm
+      const hand: Vec2 = { x: shoulder.x - stride * 28 + 18, y: shoulder.y + 54 };
+      const elbow: Vec2 = { x: shoulder.x - stride * 18, y: shoulder.y + 42 };
+      drawTaperedLimb(ctx, shoulder, elbow, 9.5, 7, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7, 5, 'front');
+      break;
+    }
+
+    // 31. SPIN BIKE RIDE (ProForm / Schwinn Spin Bike)
+    case 'spin-bike-ride': {
+      // Spin bike frame + spinning flywheel
+      drawSteelBeam(ctx, { x: 184, y: FLOOR_Y - 6 }, { x: 368, y: FLOOR_Y - 6 }, 8);
+      drawSteelBeam(ctx, { x: 222, y: FLOOR_Y - 6 }, { x: 222, y: 196 }, 8);
+      drawSteelBeam(ctx, { x: 222, y: 244 }, { x: 334, y: 244 }, 8);
+      drawSteelBeam(ctx, { x: 334, y: 244 }, { x: 344, y: 146 }, 8);
+      drawSteelBeam(ctx, { x: 344, y: 146 }, { x: 320, y: 142 }, 6);
+      drawCushionPad(ctx, 222, 190, 32, 12); // Saddle
+
+      // Flywheel
+      drawSpinningPulley(ctx, 344, 248, 34, p * Math.PI * 6);
+
+      const crankCenter: Vec2 = { x: 266, y: 254 };
+      const pedalAngle = p * Math.PI * 2;
+      const pedal: Vec2 = {
+        x: crankCenter.x + Math.cos(pedalAngle) * 26,
+        y: crankCenter.y + Math.sin(pedalAngle) * 26,
+      };
+
+      const hip: Vec2 = { x: 226, y: 182 };
+      const shoulder: Vec2 = { x: 268, y: 122 };
+      const knee = solveIK(hip.x, hip.y, pedal.x, pedal.y, 64, 62, -1);
+
+      drawMuscleEnergy(ctx, (hip.x + knee.x) / 2, (hip.y + knee.y) / 2 - 4, 20, 12, 0.35 + glow * 0.5, 'primary');
+      drawTaperedLimb(ctx, hip, knee, 13.5, 9.5, 'front');
+      drawTaperedLimb(ctx, knee, pedal, 9.5, 6, 'front');
+      drawShoe(ctx, pedal, 1);
+
+      drawSideTorso(ctx, hip, shoulder, 1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x + 16, y: shoulder.y - 30 }, 14);
+      drawTaperedLimb(ctx, shoulder, { x: 300, y: 144 }, 9, 6.5, 'front');
+      drawTaperedLimb(ctx, { x: 300, y: 144 }, { x: 324, y: 142 }, 6.5, 5, 'front');
+      break;
+    }
+
+    // 32. BATTLE ROPE WAVES (Live Sinusoidal Rope Physics!)
+    case 'battle-rope-waves': {
+      const anchor: Vec2 = { x: 84, y: FLOOR_Y - 10 };
+      drawFloorFoot(ctx, anchor.x, 22);
+
+      // Athletic quarter-squat stance facing left
+      const hip: Vec2 = { x: 392, y: 214 };
+      const shoulder: Vec2 = { x: 368, y: 144 };
+      const knee: Vec2 = { x: 374, y: 262 };
+      const ankle: Vec2 = { x: 388, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 13.5, 9.5, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 9.5, 6, 'front');
+      drawShoe(ctx, ankle, -1);
+
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x - 10, y: shoulder.y - 32 }, 14.5);
+
+      const wavePhase = p * Math.PI * 4;
+      const handY = 192 + Math.sin(wavePhase) * 28;
+      const hand: Vec2 = { x: 326, y: handY };
+
+      // Dynamic animated wave traveling down thick battle rope
+      ctx.save();
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(6, 182, 212, 0.45)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const rx = lerp(hand.x, anchor.x, t);
+        const baseY = lerp(hand.y, anchor.y, t);
+        const amp = (1 - t * 0.65) * 26;
+        const ry = baseY + Math.sin(wavePhase - t * Math.PI * 3.5) * amp;
+        if (i === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      drawMuscleEnergy(ctx, shoulder.x - 4, shoulder.y + 4, 15, 13, 0.45 + glow * 0.5, 'primary');
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 44, 42, -1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+      drawGripHandle(ctx, hand.x, hand.y, glow);
+      break;
+    }
+
+    // 33. NEXERSYS INTERACTIVE BOXING ROUNDS
+    case 'nexersys-boxing': {
+      // Nexersys interactive strike pad tower on left
+      drawSteelBeam(ctx, { x: 148, y: FLOOR_Y - 4 }, { x: 148, y: 74 }, 11);
+      drawFloorFoot(ctx, 148, 48);
+      drawCushionPad(ctx, 174, 126, 28, 34); // Head target pad
+      drawCushionPad(ctx, 176, 176, 30, 38); // Body target pad
+
+      // Impact flash ring when punch lands
+      if (p > 0.78) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(192, 126, 12 + (p - 0.78) * 60, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const hip: Vec2 = { x: 318, y: 204 };
+      const shoulder: Vec2 = { x: 308 - p * 12, y: 124 };
+      const knee: Vec2 = { x: 304, y: 256 };
+      const ankle: Vec2 = { x: 312, y: FLOOR_Y - 8 };
+
+      drawTaperedLimb(ctx, hip, knee, 13, 9, 'front');
+      drawTaperedLimb(ctx, knee, ankle, 9, 5.5, 'front');
+      drawShoe(ctx, ankle, -1);
+
+      drawSideTorso(ctx, hip, shoulder, -1);
+      drawAthleticHead(ctx, shoulder, { x: shoulder.x - 6, y: 88 }, 14.5);
+
+      // Punching straight jab/cross extending to target pad
+      const hand: Vec2 = { x: lerp(270, 194, p), y: lerp(132, 126, p) };
+      drawMotionGuide(ctx, { x: 270, y: 106 }, { x: 196, y: 106 }, phase, p);
+      drawMuscleEnergy(ctx, shoulder.x - 4, shoulder.y + 4, 15, 13, glow, 'primary');
+
+      const elbow = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 50, 50, -1);
+      drawTaperedLimb(ctx, shoulder, elbow, 10, 7.5, 'front');
+      drawTaperedLimb(ctx, elbow, hand, 7.5, 5.5, 'front');
+
+      // Boxing glove
+      ctx.fillStyle = '#06b6d4';
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       break;
     }
   }

@@ -15,13 +15,114 @@ export interface BlueprintSlot {
   partLabel?: string;
 }
 
+export interface WarmupStep {
+  id: string;
+  title: string;
+  durationOrReps: string;
+  cue: string;
+  /** Optional equipment IDs — shown as available options or adapts wording */
+  preferredEquipmentIds?: string[];
+  /** Optional animation demo exerciseId to preview in Video modal */
+  previewExerciseId?: ExerciseId;
+}
+
 export interface WorkoutBlueprint {
   id: string;
   name: string;
   subtitle: string;
   setsPerExercise: number;
+  warmup: WarmupStep[];
   slots: BlueprintSlot[];
 }
+
+const FULL_BODY_WARMUP: WarmupStep[] = [
+  {
+    id: 'wu-pulse',
+    title: 'Easy Cardio Pulse Raiser',
+    durationOrReps: '3–4 min',
+    cue: 'Light incline treadmill walk, spin bike, or elliptical to warm muscles & raise heart rate slightly (zero fatigue).',
+    preferredEquipmentIds: ['matrix-treadmill', 'proform-spin-bike', 'matrix-elliptical'],
+    previewExerciseId: 'incline-treadmill-walk',
+  },
+  {
+    id: 'wu-shoulders',
+    title: 'Arm Circles + Band Pull-Aparts',
+    durationOrReps: '15 reps each',
+    cue: 'Stand tall, do 10 forward & 10 backward arm circles, then 15 light resistance-band pull-aparts (or scapular squeezes) to wake up shoulders & upper back.',
+    preferredEquipmentIds: ['resistance-bands'],
+    previewExerciseId: 'rear-delt-fly',
+  },
+  {
+    id: 'wu-hips',
+    title: 'Bodyweight Squats + Hip Hinges',
+    durationOrReps: '10 reps each',
+    cue: '10 slow upright bodyweight squats + 10 gentle hip hinges to lubricate knees, ankles, and hips before loading legs.',
+    previewExerciseId: 'db-goblet-squat',
+  },
+  {
+    id: 'wu-ramp-set',
+    title: '1 Light Ramp-Up Set on First Lift',
+    durationOrReps: '1 × 8–10 @ ~50%',
+    cue: 'Before starting your first working set, do 1 crisp light warm-up set at half weight to groove form.',
+  },
+];
+
+const UPPER_WARMUP: WarmupStep[] = [
+  {
+    id: 'wu-up-pulse',
+    title: 'Light Pulse Raiser (Walk / Bike / Boxing)',
+    durationOrReps: '3 min',
+    cue: '3 minutes easy incline walk, spin bike, or light shadow/Nexersys movement to warm upper-body joints.',
+    preferredEquipmentIds: ['matrix-treadmill', 'proform-spin-bike', 'nexersys-boxing'],
+    previewExerciseId: 'incline-treadmill-walk',
+  },
+  {
+    id: 'wu-up-shoulders',
+    title: 'Arm Circles + Band Pull-Aparts / Face Pulls',
+    durationOrReps: '15–20 reps',
+    cue: 'Warm up rotator cuffs and shoulder blades with big controlled circles + light band pull-aparts or ultra-light cable face pulls.',
+    preferredEquipmentIds: ['resistance-bands', 'matrix-cable'],
+    previewExerciseId: 'cable-face-pull',
+  },
+  {
+    id: 'wu-up-elbows',
+    title: 'Torso Rotations + Light Push/Pull Rehearsal',
+    durationOrReps: '10 reps each',
+    cue: 'Stand tall, gently rotate shoulders side-to-side, then perform 1 light warm-up set (~50% weight) on your first chest & back lift.',
+    previewExerciseId: 'seated-chest-press',
+  },
+];
+
+const LOWER_WARMUP: WarmupStep[] = [
+  {
+    id: 'wu-lo-pulse',
+    title: 'Spin Bike or Incline Walk Warm-Up',
+    durationOrReps: '4–5 min',
+    cue: 'Easy spin bike or incline treadmill walk to drive blood into quads, glutes, knees, and calves.',
+    preferredEquipmentIds: ['proform-spin-bike', 'matrix-treadmill', 'matrix-elliptical'],
+    previewExerciseId: 'spin-bike-ride',
+  },
+  {
+    id: 'wu-lo-mobility',
+    title: 'Leg Swings + Bodyweight Squats',
+    durationOrReps: '10–12 reps each',
+    cue: 'Hold an upright machine frame for 10 front-to-back leg swings per side, then 10 slow bodyweight squats with a brief pause at the bottom.',
+    previewExerciseId: 'db-goblet-squat',
+  },
+  {
+    id: 'wu-lo-hinge',
+    title: 'Hip Hinges + Ankle Calf Pumps',
+    durationOrReps: '10 reps each',
+    cue: '10 unweighted hip hinges (RDL pattern) + 15 standing calf raises to prep hamstrings and Achilles tendons.',
+    previewExerciseId: 'db-rdl',
+  },
+  {
+    id: 'wu-lo-ramp',
+    title: '1–2 Light Ramp-Up Sets on First Leg Lift',
+    durationOrReps: '1–2 × 8 @ ~50%',
+    cue: 'Always do a light feeler set on Leg Press or Goblet Squat before loading working weight.',
+  },
+];
 
 const FULL_BODY_A_SLOTS: BlueprintSlot[] = [
   {
@@ -173,6 +274,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Workout A (Wk 1–2)',
     subtitle: '2 sets/exercise · Pick your choices per focus area',
     setsPerExercise: 2,
+    warmup: FULL_BODY_WARMUP,
     slots: FULL_BODY_A_SLOTS,
   },
   {
@@ -180,6 +282,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Workout B (Wk 1–2)',
     subtitle: '2 sets/exercise · Alternate with A, 3×/week',
     setsPerExercise: 2,
+    warmup: FULL_BODY_WARMUP,
     slots: FULL_BODY_B_SLOTS,
   },
   {
@@ -187,6 +290,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Workout A (Wk 3+)',
     subtitle: '3 sets/exercise · Full growth volume',
     setsPerExercise: 3,
+    warmup: FULL_BODY_WARMUP,
     slots: FULL_BODY_A_SLOTS,
   },
   {
@@ -194,6 +298,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Workout B (Wk 3+)',
     subtitle: '3 sets/exercise · Full growth volume',
     setsPerExercise: 3,
+    warmup: FULL_BODY_WARMUP,
     slots: FULL_BODY_B_SLOTS,
   },
   {
@@ -201,6 +306,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Upper Body',
     subtitle: '3 sets · Complete Chest, Back, Shoulders, Biceps (2) & Triceps (2)',
     setsPerExercise: 3,
+    warmup: UPPER_WARMUP,
     slots: [
       {
         id: 'up-chest-press',
@@ -304,6 +410,7 @@ export const WORKOUT_BLUEPRINTS: WorkoutBlueprint[] = [
     name: 'Lower & Posterior',
     subtitle: '3 sets · Quads (2), Hamstrings (2), Calves & Posterior Chain',
     setsPerExercise: 3,
+    warmup: LOWER_WARMUP,
     slots: [
       {
         id: 'lo-quad-compound',

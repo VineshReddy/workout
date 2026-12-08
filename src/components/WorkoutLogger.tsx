@@ -24,6 +24,7 @@ import {
   ChevronUp,
   Circle,
   Wand2,
+  Flame,
 } from 'lucide-react';
 import { getExerciseVideoUrl, MUSCLE_AREAS } from '../data/exercises';
 import {
@@ -105,6 +106,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [activeBlueprintId, setActiveBlueprintId] = useState<string | null>(null);
   const [blueprintExpanded, setBlueprintExpanded] = useState(true);
+  const [warmupExpanded, setWarmupExpanded] = useState(true);
+  const [warmupDoneIds, setWarmupDoneIds] = useState<Record<string, boolean>>({});
   const [slotSelections, setSlotSelections] = useState<Record<string, ExerciseId>>({});
   const [pendingTemplate, setPendingTemplate] = useState<WorkoutTemplate | null>(null);
   const [adaptationSwaps, setAdaptationSwaps] = useState<RoutineAdaptationSwap[]>([]);
@@ -253,6 +256,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setActiveTemplateId(null);
     setActiveBlueprintId(null);
     setSlotSelections({});
+    setWarmupDoneIds({});
     setPendingTemplate(null);
   }, [selectedDate]);
 
@@ -1102,6 +1106,140 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
             {blueprintExpanded && (
               <div className="p-3 sm:p-4 space-y-2.5">
+                {/* Step 0: Pre-Workout Warm-Up Checklist */}
+                {activeBlueprint.warmup.length > 0 && (() => {
+                  const doneCount = activeBlueprint.warmup.filter(
+                    (w) => warmupDoneIds[w.id]
+                  ).length;
+                  const allWarmupDone = doneCount === activeBlueprint.warmup.length;
+                  return (
+                    <div
+                      className={`rounded-xl border overflow-hidden transition ${
+                        allWarmupDone
+                          ? 'bg-emerald-500/5 border-emerald-500/35'
+                          : 'bg-amber-500/5 border-amber-500/30'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setWarmupExpanded((v) => !v)}
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Flame
+                            className={`w-4 h-4 shrink-0 ${
+                              allWarmupDone ? 'text-emerald-400' : 'text-amber-400'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs sm:text-sm font-bold text-white">
+                                Pre-Workout Warm-Up (5–8 min)
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${
+                                  allWarmupDone
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : 'bg-amber-500/20 text-amber-300'
+                                }`}
+                              >
+                                {doneCount}/{activeBlueprint.warmup.length} Done
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-zinc-400">
+                              {allWarmupDone
+                                ? 'Joints warmed up & primed — time to lift!'
+                                : 'Complete before your first working set to protect joints & boost strength.'}
+                            </p>
+                          </div>
+                        </div>
+                        {warmupExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {warmupExpanded && (
+                        <div className="px-3 pb-3 pt-1 space-y-1.5 border-t border-[#27272a]/70">
+                          {activeBlueprint.warmup.map((step) => {
+                            const checked = Boolean(warmupDoneIds[step.id]);
+                            return (
+                              <div
+                                key={step.id}
+                                className={`flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition ${
+                                  checked
+                                    ? 'bg-[#09090b]/50 border-emerald-500/25 opacity-75'
+                                    : 'bg-[#09090b] border-[#27272a]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWarmupDoneIds((prev) => ({
+                                      ...prev,
+                                      [step.id]: !prev[step.id],
+                                    }))
+                                  }
+                                  className="flex items-start gap-2.5 text-left flex-1 min-w-0"
+                                >
+                                  <span
+                                    className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border shrink-0 transition ${
+                                      checked
+                                        ? 'bg-emerald-500 border-emerald-400 text-zinc-950'
+                                        : 'border-zinc-600 text-transparent'
+                                    }`}
+                                  >
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        className={`text-xs font-semibold ${
+                                          checked
+                                            ? 'line-through text-zinc-500'
+                                            : 'text-zinc-100'
+                                        }`}
+                                      >
+                                        {step.title}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-cyan-300">
+                                        {step.durationOrReps}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                                      {step.cue}
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {step.previewExerciseId &&
+                                  exerciseMap[step.previewExerciseId] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDemoExerciseId(
+                                          step.previewExerciseId ?? null
+                                        );
+                                        setDemoPlaying(true);
+                                        setDemoSpeed(1);
+                                      }}
+                                      aria-label={`Preview ${step.title}`}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-[10px] font-semibold shrink-0"
+                                    >
+                                      <Video className="w-3 h-3" />
+                                      Demo
+                                    </button>
+                                  )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {activeBlueprint.slots.map((slot) => {
                   const selectedId = resolvedSlotSelections[slot.id];
                   const options = getAvailableSlotOptions(

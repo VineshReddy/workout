@@ -87,7 +87,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'seated-chest-press',
+    animationPreset: 'incline-db-press',
   },
   {
     id: 'cable-chest-fly',
@@ -136,7 +136,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 8,
-    animationPreset: 'rope-tricep-pushdown',
+    animationPreset: 'power-tower-chest-dips',
     optional: true,
   },
 
@@ -186,7 +186,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'seated-shoulder-press',
+    animationPreset: 'seated-db-shoulder-press',
   },
   {
     id: 'cable-lateral-raise',
@@ -235,7 +235,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 12,
     repCeiling: 15,
-    animationPreset: 'cable-lateral-raise',
+    animationPreset: 'db-lateral-raise',
   },
   {
     id: 'rear-delt-fly',
@@ -283,7 +283,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 15,
     repCeiling: 18,
-    animationPreset: 'cable-row',
+    animationPreset: 'cable-face-pull',
     optional: true,
   },
   {
@@ -309,7 +309,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 15,
     repCeiling: 20,
-    animationPreset: 'cable-lateral-raise',
+    animationPreset: 'band-lateral-raise',
     optional: true,
   },
 
@@ -382,7 +382,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'cable-row',
+    animationPreset: 'one-arm-db-row',
   },
   {
     id: 'pull-ups',
@@ -407,7 +407,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 6,
     repCeiling: 10,
-    animationPreset: 'lat-pulldown',
+    animationPreset: 'pull-ups',
     optional: true,
   },
   {
@@ -432,7 +432,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'cable-row',
+    animationPreset: 'trx-inverted-row',
     optional: true,
   },
   {
@@ -506,7 +506,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'cable-bicep-curl',
+    animationPreset: 'db-bicep-curl',
   },
   {
     id: 'db-hammer-curl',
@@ -530,7 +530,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'cable-bicep-curl',
+    animationPreset: 'db-bicep-curl',
     optional: true,
   },
   {
@@ -555,7 +555,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'cable-bicep-curl',
+    animationPreset: 'db-bicep-curl',
     optional: true,
   },
 
@@ -605,7 +605,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'seated-shoulder-press',
+    animationPreset: 'overhead-cable-tricep-ext',
     optional: true,
   },
   {
@@ -630,7 +630,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'seated-shoulder-press',
+    animationPreset: 'db-overhead-tricep-ext',
   },
 
   // ================= QUADS & GLUTES =================
@@ -702,7 +702,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'leg-press',
+    animationPreset: 'db-goblet-squat',
   },
   {
     id: 'db-bulgarian-split-squat',
@@ -726,7 +726,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'leg-press',
+    animationPreset: 'db-goblet-squat',
     optional: true,
   },
   {
@@ -751,7 +751,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
-    animationPreset: 'leg-extension',
+    animationPreset: 'supported-sissy-squat',
     optional: true,
   },
   {
@@ -776,7 +776,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'leg-press',
+    animationPreset: 'db-goblet-squat',
     optional: true,
   },
   {
@@ -802,7 +802,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 12,
     repCeiling: 15,
-    animationPreset: 'seated-leg-curl',
+    animationPreset: 'cable-glute-kickback',
     optional: true,
   },
 
@@ -852,7 +852,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 10,
-    animationPreset: 'lower-back-extension',
+    animationPreset: 'db-rdl',
   },
 
   // ================= CALVES =================
@@ -903,7 +903,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 15,
     repCeiling: 18,
-    animationPreset: 'calf-raise',
+    animationPreset: 'standing-db-calf-raise',
   },
 
   // ================= CARDIO & CONDITIONING (Optional for Lean Bulk) =================
@@ -930,7 +930,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 1,
     defaultReps: 10,
     repCeiling: 20,
-    animationPreset: 'calf-raise',
+    animationPreset: 'incline-treadmill-walk',
     optional: true,
   },
   {
@@ -955,7 +955,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 1,
     defaultReps: 10,
     repCeiling: 20,
-    animationPreset: 'leg-press',
+    animationPreset: 'climbmill-intervals',
     optional: true,
   },
   {
@@ -980,7 +980,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 3,
     defaultReps: 30,
     repCeiling: 45,
-    animationPreset: 'cable-row',
+    animationPreset: 'battle-rope-waves',
     optional: true,
   },
   {
@@ -1005,7 +1005,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 2,
     defaultReps: 3,
     repCeiling: 5,
-    animationPreset: 'seated-chest-press',
+    animationPreset: 'nexersys-boxing',
     optional: true,
   },
   {
@@ -1030,7 +1030,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultSets: 1,
     defaultReps: 10,
     repCeiling: 20,
-    animationPreset: 'leg-extension',
+    animationPreset: 'spin-bike-ride',
     optional: true,
   },
 ];

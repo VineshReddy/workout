@@ -55,7 +55,29 @@ export type BuiltInExerciseId =
   | 'calf-raise'
   | 'leg-extension'
   | 'seated-leg-curl'
-  | 'lower-back-extension';
+  | 'lower-back-extension'
+  | 'incline-db-press'
+  | 'seated-db-shoulder-press'
+  | 'db-lateral-raise'
+  | 'band-lateral-raise'
+  | 'pull-ups'
+  | 'power-tower-chest-dips'
+  | 'one-arm-db-row'
+  | 'trx-inverted-row'
+  | 'cable-face-pull'
+  | 'db-bicep-curl'
+  | 'overhead-cable-tricep-ext'
+  | 'db-overhead-tricep-ext'
+  | 'db-goblet-squat'
+  | 'supported-sissy-squat'
+  | 'db-rdl'
+  | 'cable-glute-kickback'
+  | 'standing-db-calf-raise'
+  | 'incline-treadmill-walk'
+  | 'climbmill-intervals'
+  | 'battle-rope-waves'
+  | 'nexersys-boxing'
+  | 'spin-bike-ride';
 
 /** Open string type so built-in AND future/custom exercises work seamlessly everywhere */
 export type ExerciseId = BuiltInExerciseId | (string & {});
