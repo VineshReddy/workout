@@ -11,12 +11,14 @@ import {
   Cloud,
   CloudOff,
   RefreshCw,
+  Wrench,
 } from 'lucide-react';
 import {
   AppSettings,
   BackupPayload,
   BodyWeightEntry,
   DailyNutritionLog,
+  EquipmentItem,
   ExerciseDefinition,
   ExerciseId,
   NavTab,
@@ -27,11 +29,20 @@ import {
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useCloudSync } from './hooks/useCloudSync';
 import { createStarterTasks, DEFAULT_SETTINGS } from './data/defaults';
-import { buildExerciseMap, EXERCISES } from './data/exercises';
+import {
+  buildExerciseMap,
+  DEFAULT_OPTIONAL_EXERCISE_IDS,
+  EXERCISES,
+} from './data/exercises';
+import {
+  DEFAULT_EQUIPMENT,
+  getAvailableEquipmentSet,
+} from './data/equipment';
 import { addDays, getTodayDateString } from './utils/dates';
 import { Dashboard } from './components/Dashboard';
 import { ExerciseLibrary } from './components/ExerciseLibrary';
 import { WorkoutLogger } from './components/WorkoutLogger';
+import { EquipmentManager } from './components/EquipmentManager';
 import { TaskManager } from './components/TaskManager';
 import { RestTimer } from './components/RestTimer';
 import { SettingsModal } from './components/SettingsModal';
@@ -46,6 +57,7 @@ const NAV_ITEMS: Array<{
   { id: 'dashboard', label: 'Progress Dashboard', shortLabel: 'Progress', icon: LayoutDashboard },
   { id: 'exercises', label: 'Exercise Visualizer', shortLabel: 'Exercises', icon: Activity },
   { id: 'workout', label: 'Workout Logger', shortLabel: 'Workout', icon: Dumbbell },
+  { id: 'equipment', label: 'My Gym Equipment', shortLabel: 'My Gym', icon: Wrench },
   { id: 'tasks', label: 'Tasks & Habits', shortLabel: 'Tasks', icon: CheckSquare },
 ];
 
@@ -55,6 +67,7 @@ function getInitialTabFromHash(): NavTab {
     hash === 'dashboard' ||
     hash === 'exercises' ||
     hash === 'workout' ||
+    hash === 'equipment' ||
     hash === 'tasks'
   ) {
     return hash;
@@ -91,6 +104,15 @@ export default function App() {
   const [customExercises, setCustomExercises] = useLocalStorage<
     ExerciseDefinition[]
   >('ironpulse_custom_exercises_v1', []);
+  const [equipment, setEquipment] = useLocalStorage<EquipmentItem[]>(
+    'ironpulse_equipment_v1',
+    DEFAULT_EQUIPMENT
+  );
+  const [optionalExerciseIdsList, setOptionalExerciseIdsList] =
+    useLocalStorage<string[]>(
+      'ironpulse_optional_exercises_v1',
+      DEFAULT_OPTIONAL_EXERCISE_IDS
+    );
   const [nutritionLogs, setNutritionLogs] = useLocalStorage<
     Record<string, DailyNutritionLog>
   >('ironpulse_nutrition_v1', {});
@@ -103,6 +125,16 @@ export default function App() {
   const exerciseMap = useMemo(
     () => buildExerciseMap(allExercises),
     [allExercises]
+  );
+
+  const availableEquipmentIds = useMemo(
+    () => getAvailableEquipmentSet(equipment),
+    [equipment]
+  );
+
+  const optionalExerciseIds = useMemo(
+    () => new Set(optionalExerciseIdsList),
+    [optionalExerciseIdsList]
   );
   const [rawSettings, setSettings] = useLocalStorage<AppSettings>(
     'ironpulse_settings_v1',
@@ -268,18 +300,58 @@ export default function App() {
   const handleAddCustomExercise = useCallback(
     (exercise: ExerciseDefinition) => {
       setCustomExercises((prev) => [...prev, exercise]);
+      if (exercise.optional) {
+        setOptionalExerciseIdsList((prev) =>
+          prev.includes(exercise.id) ? prev : [...prev, exercise.id]
+        );
+      }
       if (activeTab === 'workout') {
         setPendingExerciseId(exercise.id);
       }
     },
-    [setCustomExercises, activeTab]
+    [setCustomExercises, setOptionalExerciseIdsList, activeTab]
   );
 
   const handleDeleteCustomExercise = useCallback(
     (id: ExerciseId) => {
       setCustomExercises((prev) => prev.filter((ex) => ex.id !== id));
+      setOptionalExerciseIdsList((prev) => prev.filter((x) => x !== id));
     },
-    [setCustomExercises]
+    [setCustomExercises, setOptionalExerciseIdsList]
+  );
+
+  const handleToggleOptionalExercise = useCallback(
+    (id: ExerciseId) => {
+      setOptionalExerciseIdsList((prev) =>
+        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      );
+    },
+    [setOptionalExerciseIdsList]
+  );
+
+  const handleToggleEquipment = useCallback(
+    (id: string) => {
+      setEquipment((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, available: !item.available } : item
+        )
+      );
+    },
+    [setEquipment]
+  );
+
+  const handleAddCustomEquipment = useCallback(
+    (item: EquipmentItem) => {
+      setEquipment((prev) => [...prev, item]);
+    },
+    [setEquipment]
+  );
+
+  const handleDeleteCustomEquipment = useCallback(
+    (id: string) => {
+      setEquipment((prev) => prev.filter((item) => item.id !== id));
+    },
+    [setEquipment]
   );
 
   const handleExportBackup = useCallback((): BackupPayload => {
@@ -291,6 +363,8 @@ export default function App() {
       tasks,
       customTemplates,
       customExercises,
+      equipment,
+      optionalExerciseIds: optionalExerciseIdsList,
       nutritionLogs,
       settings,
     };
@@ -300,6 +374,8 @@ export default function App() {
     tasks,
     customTemplates,
     customExercises,
+    equipment,
+    optionalExerciseIdsList,
     nutritionLogs,
     settings,
   ]);
@@ -312,6 +388,12 @@ export default function App() {
       setCustomTemplates(payload.customTemplates);
       if (Array.isArray(payload.customExercises)) {
         setCustomExercises(payload.customExercises);
+      }
+      if (Array.isArray(payload.equipment) && payload.equipment.length > 0) {
+        setEquipment(payload.equipment);
+      }
+      if (Array.isArray(payload.optionalExerciseIds)) {
+        setOptionalExerciseIdsList(payload.optionalExerciseIds);
       }
       if (payload.nutritionLogs) {
         setNutritionLogs(payload.nutritionLogs);
@@ -328,6 +410,8 @@ export default function App() {
       setTasks,
       setCustomTemplates,
       setCustomExercises,
+      setEquipment,
+      setOptionalExerciseIdsList,
       setNutritionLogs,
       setSettings,
     ]
@@ -342,6 +426,8 @@ export default function App() {
       tasks,
       customTemplates,
       customExercises,
+      equipment,
+      optionalExerciseIds: optionalExerciseIdsList,
       nutritionLogs,
       settings,
     }),
@@ -351,6 +437,8 @@ export default function App() {
       tasks,
       customTemplates,
       customExercises,
+      equipment,
+      optionalExerciseIdsList,
       nutritionLogs,
       settings,
     ]
@@ -367,6 +455,8 @@ export default function App() {
     setTasks(createStarterTasks());
     setCustomTemplates([]);
     setCustomExercises([]);
+    setEquipment(DEFAULT_EQUIPMENT);
+    setOptionalExerciseIdsList(DEFAULT_OPTIONAL_EXERCISE_IDS);
     setNutritionLogs({});
     setSettings(DEFAULT_SETTINGS);
   }, [
@@ -375,6 +465,8 @@ export default function App() {
     setTasks,
     setCustomTemplates,
     setCustomExercises,
+    setEquipment,
+    setOptionalExerciseIdsList,
     setNutritionLogs,
     setSettings,
   ]);
@@ -582,15 +674,13 @@ export default function App() {
         {activeTab === 'exercises' && (
           <ExerciseLibrary
             exercises={allExercises}
-            showLowerBackExtension={settings.showLowerBackExtension}
-            onToggleLowerBackExtension={() =>
-              handleUpdateSettings({
-                showLowerBackExtension: !settings.showLowerBackExtension,
-              })
-            }
+            availableEquipmentIds={availableEquipmentIds}
+            optionalExerciseIds={optionalExerciseIds}
+            onToggleOptionalExercise={handleToggleOptionalExercise}
             onLogExercise={handleLogExerciseFromLibrary}
             onOpenAddExercise={() => setAddExerciseOpen(true)}
             onDeleteCustomExercise={handleDeleteCustomExercise}
+            onOpenEquipment={() => navigateTo('equipment')}
           />
         )}
 
@@ -598,16 +688,30 @@ export default function App() {
           <WorkoutLogger
             exercises={allExercises}
             exerciseMap={exerciseMap}
+            availableEquipmentIds={availableEquipmentIds}
+            optionalExerciseIds={optionalExerciseIds}
             workouts={workouts}
             onUpdateWorkout={handleUpdateWorkout}
             customTemplates={customTemplates}
             onSaveCustomTemplate={handleSaveCustomTemplate}
             onDeleteCustomTemplate={handleDeleteCustomTemplate}
-            showLowerBackExtension={settings.showLowerBackExtension}
             pendingExerciseId={pendingExerciseId}
             onConsumePendingExercise={() => setPendingExerciseId(null)}
             onStartRestTimer={() => setRestStartSignal((s) => s + 1)}
             onOpenAddExercise={() => setAddExerciseOpen(true)}
+            onOpenEquipment={() => navigateTo('equipment')}
+          />
+        )}
+
+        {activeTab === 'equipment' && (
+          <EquipmentManager
+            equipment={equipment}
+            exercises={allExercises}
+            onToggleEquipment={handleToggleEquipment}
+            onSetEquipmentList={setEquipment}
+            onAddCustomEquipment={handleAddCustomEquipment}
+            onDeleteCustomEquipment={handleDeleteCustomEquipment}
+            onGoToWorkout={() => navigateTo('workout')}
           />
         )}
 
@@ -637,7 +741,7 @@ export default function App() {
         aria-label="Primary navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#18181b]/95 backdrop-blur-md border-t border-[#27272a] safe-pb"
       >
-        <div className="grid grid-cols-4 h-16 max-w-md mx-auto px-2">
+        <div className="grid grid-cols-5 h-16 max-w-md mx-auto px-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -682,6 +786,7 @@ export default function App() {
       <AddExerciseModal
         isOpen={addExerciseOpen}
         onClose={() => setAddExerciseOpen(false)}
+        equipmentList={equipment}
         onAddExercise={handleAddCustomExercise}
       />
     </div>

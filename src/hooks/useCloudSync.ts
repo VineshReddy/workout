@@ -65,6 +65,8 @@ export function useCloudSync({
     tasks: currentPayload.tasks,
     customTemplates: currentPayload.customTemplates,
     customExercises: currentPayload.customExercises ?? [],
+    equipment: currentPayload.equipment ?? [],
+    optionalExerciseIds: currentPayload.optionalExerciseIds ?? [],
     nutritionLogs: currentPayload.nutritionLogs ?? {},
     settings: currentPayload.settings,
   });

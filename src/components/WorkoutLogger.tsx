@@ -18,15 +18,22 @@ import {
   Wind,
   CheckCircle2,
   ExternalLink,
+  Wrench,
+  Sparkles,
 } from 'lucide-react';
-import { getExerciseVideoUrl } from '../data/exercises';
+import { getExerciseVideoUrl, MUSCLE_AREAS } from '../data/exercises';
+import {
+  adaptExerciseIdsToEquipment,
+  isExerciseAvailable,
+  RoutineAdaptationSwap,
+} from '../data/equipment';
 import { BUILTIN_TEMPLATES } from '../data/defaults';
 import { BreathingState, ExerciseCanvas } from './ExerciseCanvas';
 import {
-  ExerciseCategory,
   ExerciseDefinition,
   ExerciseId,
   LoggedExercise,
+  MuscleArea,
   WorkoutSession,
   WorkoutSet,
   WorkoutTemplate,
@@ -43,17 +50,19 @@ import {
 interface WorkoutLoggerProps {
   exercises: ExerciseDefinition[];
   exerciseMap: Record<string, ExerciseDefinition>;
+  availableEquipmentIds: Set<string>;
+  optionalExerciseIds: Set<string>;
   workouts: Record<string, WorkoutSession>;
   onUpdateWorkout: (date: string, session: WorkoutSession) => void;
   customTemplates: WorkoutTemplate[];
   onSaveCustomTemplate: (template: WorkoutTemplate) => void;
   onDeleteCustomTemplate: (templateId: string) => void;
-  showLowerBackExtension: boolean;
   /** Optional exercise ID jumped from the Exercise Library */
   pendingExerciseId: ExerciseId | null;
   onConsumePendingExercise: () => void;
   onStartRestTimer: () => void;
   onOpenAddExercise: () => void;
+  onOpenEquipment: () => void;
 }
 
 interface PreviousSetInfo {
@@ -65,26 +74,29 @@ interface PreviousSetInfo {
 export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   exercises,
   exerciseMap,
+  availableEquipmentIds,
+  optionalExerciseIds,
   workouts,
   onUpdateWorkout,
   customTemplates,
   onSaveCustomTemplate,
   onDeleteCustomTemplate,
-  showLowerBackExtension,
   pendingExerciseId,
   onConsumePendingExercise,
   onStartRestTimer,
   onOpenAddExercise,
+  onOpenEquipment,
 }) => {
   const today = getTodayDateString();
   const [selectedDate, setSelectedDate] = useState<string>(today);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
-  const [pickerCategory, setPickerCategory] = useState<'All' | ExerciseCategory>('All');
+  const [pickerArea, setPickerArea] = useState<'All' | MuscleArea>('All');
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateError, setTemplateError] = useState('');
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<WorkoutTemplate | null>(null);
+  const [adaptationSwaps, setAdaptationSwaps] = useState<RoutineAdaptationSwap[]>([]);
   const [demoExerciseId, setDemoExerciseId] = useState<ExerciseId | null>(null);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [demoSpeed, setDemoSpeed] = useState<number>(1);
@@ -192,14 +204,21 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     mode: 'replace' | 'append'
   ) => {
     const setsOverride = template.setsPerExercise ?? 3;
+    const { adaptedIds, swaps } = adaptExerciseIdsToEquipment(
+      template.exerciseIds,
+      exercises,
+      exerciseMap,
+      availableEquipmentIds,
+      optionalExerciseIds
+    );
+    setAdaptationSwaps(swaps);
+
     if (mode === 'replace') {
-      const nextExercises: LoggedExercise[] = template.exerciseIds.map(
-        (exerciseId) => ({
-          id: generateId('ex'),
-          exerciseId,
-          sets: createInitialSetsForExercise(exerciseId, setsOverride),
-        })
-      );
+      const nextExercises: LoggedExercise[] = adaptedIds.map((exerciseId) => ({
+        id: generateId('ex'),
+        exerciseId,
+        sets: createInitialSetsForExercise(exerciseId, setsOverride),
+      }));
       commitSession(nextExercises);
       setActiveTemplateId(template.id);
       setPendingTemplate(null);
@@ -209,7 +228,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     const existingIds = new Set(
       currentSession.exercises.map((e) => e.exerciseId)
     );
-    const additions: LoggedExercise[] = template.exerciseIds
+    const additions: LoggedExercise[] = adaptedIds
       .filter((id) => !existingIds.has(id))
       .map((exerciseId) => ({
         id: generateId('ex'),
@@ -222,6 +241,30 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     }
     setActiveTemplateId(template.id);
     setPendingTemplate(null);
+  };
+
+  const handleAdaptCurrentSession = () => {
+    const { adaptedIds, swaps } = adaptExerciseIdsToEquipment(
+      currentSession.exercises.map((e) => e.exerciseId),
+      exercises,
+      exerciseMap,
+      availableEquipmentIds,
+      optionalExerciseIds
+    );
+    const existingById = new Map(
+      currentSession.exercises.map((e) => [e.exerciseId, e])
+    );
+    const nextExercises: LoggedExercise[] = adaptedIds.map((id) => {
+      const existing = existingById.get(id);
+      if (existing) return existing;
+      return {
+        id: generateId('ex'),
+        exerciseId: id,
+        sets: createInitialSetsForExercise(id),
+      };
+    });
+    commitSession(nextExercises);
+    setAdaptationSwaps(swaps);
   };
 
   const handleLoadTemplate = (template: WorkoutTemplate) => {
@@ -337,13 +380,26 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     return { totalSets, completedSets, totalVolume, prsBeaten };
   }, [currentSession, getPreviousSets]);
 
+  const unavailableInSessionCount = useMemo(() => {
+    return currentSession.exercises.filter((ex) => {
+      const def = exerciseMap[ex.exerciseId];
+      return def ? !isExerciseAvailable(def, availableEquipmentIds) : false;
+    }).length;
+  }, [currentSession.exercises, exerciseMap, availableEquipmentIds]);
+
   const pickerExercises = useMemo(() => {
-    return exercises.filter((ex) => {
-      if (ex.optional && !showLowerBackExtension) return false;
-      if (pickerCategory !== 'All' && ex.category !== pickerCategory) return false;
-      return true;
-    });
-  }, [exercises, pickerCategory, showLowerBackExtension]);
+    return exercises
+      .filter((ex) => {
+        if (!isExerciseAvailable(ex, availableEquipmentIds)) return false;
+        if (pickerArea !== 'All' && ex.muscleArea !== pickerArea) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aOpt = optionalExerciseIds.has(a.id) ? 1 : 0;
+        const bOpt = optionalExerciseIds.has(b.id) ? 1 : 0;
+        return aOpt - bOpt;
+      });
+  }, [exercises, pickerArea, availableEquipmentIds, optionalExerciseIds]);
 
   return (
     <div className="space-y-5 pb-16">
@@ -485,6 +541,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-cyan-400" />
             <h2 className="text-sm font-semibold text-white">Quick Templates</h2>
+            <button
+              type="button"
+              onClick={onOpenEquipment}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#09090b] border border-[#27272a] hover:border-cyan-500/40 text-[10px] font-medium text-zinc-400 hover:text-cyan-300 transition"
+            >
+              <Wrench className="w-2.5 h-2.5" />
+              Auto-adapts to My Gym
+            </button>
           </div>
           {currentSession.exercises.length > 0 && (
             <div className="flex items-center gap-3">
@@ -554,6 +618,50 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             );
           })}
         </div>
+
+        {adaptationSwaps.length > 0 && (
+          <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/35 px-3 py-2.5 flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2 text-xs text-cyan-200">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Adapted to your gym equipment: </span>
+                {adaptationSwaps
+                  .map((s) =>
+                    s.toName
+                      ? `${s.fromName} → ${s.toName}`
+                      : `Skipped ${s.fromName} (no substitute)`
+                  )
+                  .join(' · ')}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdaptationSwaps([])}
+              aria-label="Dismiss adaptation note"
+              className="text-cyan-400 hover:text-white shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {unavailableInSessionCount > 0 && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-xs text-amber-200">
+              <strong>{unavailableInSessionCount}</strong>{' '}
+              {unavailableInSessionCount === 1 ? 'exercise uses' : 'exercises use'}{' '}
+              equipment currently marked unavailable in <strong>My Gym</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={handleAdaptCurrentSession}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold shrink-0 transition"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Auto-Swap to Available Gear
+            </button>
+          </div>
+        )}
 
         {pendingTemplate && (
           <div className="rounded-xl bg-[#09090b] border border-cyan-500/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -634,7 +742,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                         {def?.name ?? loggedEx.exerciseId}
                       </h3>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-800 text-zinc-300">
-                        {def?.category}
+                        {def?.muscleArea ?? def?.category}
                       </span>
                       {readyToBumpWeight && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
@@ -877,43 +985,62 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-[#27272a] overflow-x-auto no-scrollbar">
-              {(['All', 'Push', 'Pull', 'Legs'] as const).map((cat) => (
+              {(['All', ...MUSCLE_AREAS] as const).map((area) => (
                 <button
-                  key={cat}
+                  key={area}
                   type="button"
-                  onClick={() => setPickerCategory(cat)}
+                  onClick={() => setPickerArea(area)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
-                    pickerCategory === cat
+                    pickerArea === area
                       ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                       : 'bg-[#09090b] text-zinc-400 border border-[#27272a]'
                   }`}
                 >
-                  {cat}
+                  {area}
                 </button>
               ))}
             </div>
 
             <div className="overflow-y-auto p-3 space-y-2">
-              {pickerExercises.map((ex) => (
-                <button
-                  key={ex.id}
-                  type="button"
-                  onClick={() => handleAddExercise(ex.id)}
-                  className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] hover:bg-zinc-800/80 border border-[#27272a] hover:border-cyan-500/40 text-left transition"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white">
-                      {ex.name}
-                    </div>
-                    <div className="text-xs text-zinc-400 truncate">
-                      {ex.equipment}
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs font-semibold shrink-0">
-                    + Add
-                  </span>
-                </button>
-              ))}
+              {pickerExercises.length === 0 ? (
+                <div className="p-6 text-center text-xs text-zinc-400">
+                  No exercises available in this muscle area for your enabled equipment.
+                </div>
+              ) : (
+                pickerExercises.map((ex) => {
+                  const isOpt = optionalExerciseIds.has(ex.id);
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => handleAddExercise(ex.id)}
+                      className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-[#09090b] hover:bg-zinc-800/80 border border-[#27272a] hover:border-cyan-500/40 text-left transition"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-semibold text-white">
+                            {ex.name}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800 text-zinc-300">
+                            {ex.muscleArea}
+                          </span>
+                          {isOpt && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              Optional
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-zinc-400 truncate mt-0.5">
+                          {ex.equipment}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs font-semibold shrink-0">
+                        + Add
+                      </span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

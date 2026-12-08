@@ -864,7 +864,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           >
             {exercises.map((ex) => (
               <option key={ex.id} value={ex.id}>
-                {ex.name} ({ex.category}{ex.isCustom ? ' · Custom' : ''})
+                {ex.name} ({ex.muscleArea}{ex.isCustom ? ' · Custom' : ''})
               </option>
             ))}
           </select>

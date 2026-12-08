@@ -1,11 +1,42 @@
-export type NavTab = 'dashboard' | 'exercises' | 'workout' | 'tasks';
+export type NavTab = 'dashboard' | 'exercises' | 'workout' | 'equipment' | 'tasks';
 
 export type ExerciseCategory = 'Push' | 'Pull' | 'Legs';
+
+export type MuscleArea =
+  | 'Chest'
+  | 'Shoulders'
+  | 'Lats & Back'
+  | 'Biceps'
+  | 'Triceps'
+  | 'Quads & Glutes'
+  | 'Hamstrings'
+  | 'Calves'
+  | 'Cardio & Conditioning';
+
+export type EquipmentCategory =
+  | 'Weight Machines'
+  | 'Cable'
+  | 'Free Weights & Benches'
+  | 'Bodyweight & Other'
+  | 'Cardio'
+  | 'Studio / Functional';
+
+export interface EquipmentItem {
+  id: string;
+  name: string;
+  category: EquipmentCategory;
+  details?: string;
+  available: boolean;
+  isCustom?: boolean;
+}
 
 export type EquipmentBrand =
   | 'Nautilus Instinct'
   | 'Matrix Functional Trainer'
   | 'Free Weights'
+  | 'TAG Bodyweight'
+  | 'Matrix Cardio'
+  | 'Studio / Functional'
   | 'Cable / Machine'
   | 'Bands / Bodyweight'
   | (string & {});
@@ -34,8 +65,11 @@ export interface ExerciseDefinition {
   name: string;
   shortName: string;
   category: ExerciseCategory;
+  muscleArea: MuscleArea;
   equipment: string;
   brand: EquipmentBrand;
+  /** Equipment IDs required to perform this exercise (empty = bodyweight/always available) */
+  requiredEquipmentIds?: string[];
   posture: 'Seated' | 'Standing' | 'Seated / Standing';
   primaryMuscles: string[];
   secondaryMuscles: string[];
@@ -53,6 +87,7 @@ export interface ExerciseDefinition {
   animationPreset?: BuiltInExerciseId;
   /** Optional explicit YouTube search override */
   videoQuery?: string;
+  /** Default optional flag (user can toggle any exercise optional/core dynamically) */
   optional?: boolean;
   isCustom?: boolean;
 }
@@ -140,6 +175,8 @@ export interface BackupPayload {
   tasks: TaskItem[];
   customTemplates: WorkoutTemplate[];
   customExercises?: ExerciseDefinition[];
+  equipment?: EquipmentItem[];
+  optionalExerciseIds?: string[];
   nutritionLogs?: Record<string, DailyNutritionLog>;
   settings: AppSettings;
 }

@@ -120,6 +120,10 @@ export async function fetchGistPayload(
     tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
     customTemplates: Array.isArray(parsed.customTemplates) ? parsed.customTemplates : [],
     customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
+    equipment: Array.isArray(parsed.equipment) ? parsed.equipment : undefined,
+    optionalExerciseIds: Array.isArray(parsed.optionalExerciseIds)
+      ? parsed.optionalExerciseIds
+      : undefined,
     nutritionLogs:
       parsed.nutritionLogs && typeof parsed.nutritionLogs === 'object'
         ? parsed.nutritionLogs
@@ -277,6 +281,8 @@ export function mergePayloads(
     tasks: Array.from(taskMap.values()),
     customTemplates: Array.from(tplMap.values()),
     customExercises: Array.from(exMap.values()),
+    equipment: remote.equipment ?? local.equipment,
+    optionalExerciseIds: remote.optionalExerciseIds ?? local.optionalExerciseIds,
     nutritionLogs,
     settings: {
       ...local.settings,

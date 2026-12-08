@@ -3,25 +3,28 @@ import { X, Plus, Sparkles } from 'lucide-react';
 import {
   BuiltInExerciseId,
   EquipmentBrand,
+  EquipmentItem,
   ExerciseCategory,
   ExerciseDefinition,
+  MuscleArea,
 } from '../types';
+import { MUSCLE_AREAS } from '../data/exercises';
 import { generateId } from '../utils/dates';
 
 interface AddExerciseModalProps {
   isOpen: boolean;
   onClose: () => void;
+  equipmentList: EquipmentItem[];
   onAddExercise: (exercise: ExerciseDefinition) => void;
 }
-
-const CATEGORIES: ExerciseCategory[] = ['Push', 'Pull', 'Legs'];
 
 const BRAND_OPTIONS: EquipmentBrand[] = [
   'Nautilus Instinct',
   'Matrix Functional Trainer',
   'Free Weights',
-  'Cable / Machine',
-  'Bands / Bodyweight',
+  'TAG Bodyweight',
+  'Studio / Functional',
+  'Matrix Cardio',
 ];
 
 const ANIMATION_PRESETS: Array<{
@@ -45,15 +48,23 @@ const ANIMATION_PRESETS: Array<{
   { id: 'lower-back-extension', label: 'Hip Hinge / Back Extension', category: 'Legs' },
 ];
 
+function areaToCategory(area: MuscleArea): ExerciseCategory {
+  if (area === 'Chest' || area === 'Shoulders' || area === 'Triceps') return 'Push';
+  if (area === 'Lats & Back' || area === 'Biceps') return 'Pull';
+  return 'Legs';
+}
+
 export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   isOpen,
   onClose,
+  equipmentList,
   onAddExercise,
 }) => {
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<ExerciseCategory>('Push');
+  const [muscleArea, setMuscleArea] = useState<MuscleArea>('Chest');
   const [brand, setBrand] = useState<EquipmentBrand>('Free Weights');
   const [equipment, setEquipment] = useState('');
+  const [requiredEqIds, setRequiredEqIds] = useState<string[]>([]);
   const [posture, setPosture] = useState<'Seated' | 'Standing' | 'Seated / Standing'>('Standing');
   const [primaryMuscles, setPrimaryMuscles] = useState('');
   const [secondaryMuscles, setSecondaryMuscles] = useState('');
@@ -62,17 +73,25 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   const [repCeiling, setRepCeiling] = useState(12);
   const [animationPreset, setAnimationPreset] =
     useState<BuiltInExerciseId>('seated-chest-press');
+  const [isOptional, setIsOptional] = useState(false);
   const [cuesText, setCuesText] = useState('');
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
-  const handleCategoryChange = (next: ExerciseCategory) => {
-    setCategory(next);
-    const defaultPreset = ANIMATION_PRESETS.find((p) => p.category === next);
+  const handleAreaChange = (next: MuscleArea) => {
+    setMuscleArea(next);
+    const cat = areaToCategory(next);
+    const defaultPreset = ANIMATION_PRESETS.find((p) => p.category === cat);
     if (defaultPreset) {
       setAnimationPreset(defaultPreset.id);
     }
+  };
+
+  const toggleReqEq = (id: string) => {
+    setRequiredEqIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -83,6 +102,7 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
       return;
     }
 
+    const category = areaToCategory(muscleArea);
     const primaries = primaryMuscles
       .split(',')
       .map((s) => s.trim())
@@ -107,10 +127,12 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
       name: trimmedName,
       shortName: trimmedName.slice(0, 22),
       category,
+      muscleArea,
       brand,
       equipment: equipment.trim() || String(brand),
+      requiredEquipmentIds: requiredEqIds.length > 0 ? requiredEqIds : undefined,
       posture,
-      primaryMuscles: primaries.length > 0 ? primaries : [category],
+      primaryMuscles: primaries.length > 0 ? primaries : [muscleArea],
       secondaryMuscles: secondaries,
       exertionVerb:
         category === 'Push' ? 'Push' : category === 'Pull' ? 'Pull' : 'Press',
@@ -127,15 +149,18 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
       defaultReps: Math.max(1, Math.min(50, defaultReps)),
       repCeiling: Math.max(5, Math.min(50, repCeiling)),
       animationPreset,
+      optional: isOptional,
       isCustom: true,
     };
 
     onAddExercise(newExercise);
     setName('');
     setEquipment('');
+    setRequiredEqIds([]);
     setPrimaryMuscles('');
     setSecondaryMuscles('');
     setCuesText('');
+    setIsOptional(false);
     setError('');
     onClose();
   };
@@ -176,7 +201,7 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="e.g. Incline Dumbbell Press, Face Pull, Hack Squat"
+              placeholder="e.g. Dumbbell Shrugs, Preacher Curl, Chest-Supported Row"
               maxLength={60}
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090b] border border-[#27272a] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500"
             />
@@ -185,18 +210,16 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-zinc-400 mb-1">
-                Category
+                Muscle Area
               </label>
               <select
-                value={category}
-                onChange={(e) =>
-                  handleCategoryChange(e.target.value as ExerciseCategory)
-                }
+                value={muscleArea}
+                onChange={(e) => handleAreaChange(e.target.value as MuscleArea)}
                 className="w-full px-3 py-2.5 rounded-xl bg-[#09090b] border border-[#27272a] text-xs text-zinc-100 focus:outline-none focus:border-cyan-500"
               >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {MUSCLE_AREAS.map((area) => (
+                  <option key={area} value={area}>
+                    {area}
                   </option>
                 ))}
               </select>
@@ -225,7 +248,7 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-zinc-400 mb-1">
-                Equipment Type
+                Equipment Line / Type
               </label>
               <select
                 value={brand}
@@ -242,7 +265,7 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-zinc-400 mb-1">
-                Specific Machine / Attachment
+                Equipment Label
               </label>
               <input
                 type="text"
@@ -252,6 +275,32 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
                 maxLength={60}
                 className="w-full px-3 py-2.5 rounded-xl bg-[#09090b] border border-[#27272a] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500"
               />
+            </div>
+          </div>
+
+          {/* Link to Gym Equipment for Auto-Adapting Routines */}
+          <div>
+            <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+              Required Gym Equipment (optional — auto-adapts routines)
+            </label>
+            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-xl bg-[#09090b] border border-[#27272a]">
+              {equipmentList.map((eq) => {
+                const selected = requiredEqIds.includes(eq.id);
+                return (
+                  <button
+                    key={eq.id}
+                    type="button"
+                    onClick={() => toggleReqEq(eq.id)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition ${
+                      selected
+                        ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
+                        : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {eq.name}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -343,6 +392,18 @@ export const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
               />
             </div>
           </div>
+
+          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#09090b] border border-[#27272a] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isOptional}
+              onChange={(e) => setIsOptional(e.target.checked)}
+              className="w-4 h-4 accent-cyan-500 rounded"
+            />
+            <span className="text-xs text-zinc-300">
+              Mark as <strong>Optional</strong> exercise (can be toggled anytime)
+            </span>
+          </label>
 
           <div>
             <label className="block text-xs font-medium text-zinc-400 mb-1">
