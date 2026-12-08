@@ -17,6 +17,7 @@ import {
   BackupPayload,
   BodyWeightEntry,
   DailyNutritionLog,
+  ExerciseDefinition,
   ExerciseId,
   NavTab,
   TaskItem,
@@ -26,6 +27,7 @@ import {
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useCloudSync } from './hooks/useCloudSync';
 import { createStarterTasks, DEFAULT_SETTINGS } from './data/defaults';
+import { buildExerciseMap, EXERCISES } from './data/exercises';
 import { addDays, getTodayDateString } from './utils/dates';
 import { Dashboard } from './components/Dashboard';
 import { ExerciseLibrary } from './components/ExerciseLibrary';
@@ -33,6 +35,7 @@ import { WorkoutLogger } from './components/WorkoutLogger';
 import { TaskManager } from './components/TaskManager';
 import { RestTimer } from './components/RestTimer';
 import { SettingsModal } from './components/SettingsModal';
+import { AddExerciseModal } from './components/AddExerciseModal';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -63,6 +66,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(getInitialTabFromHash);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [pendingExerciseId, setPendingExerciseId] = useState<ExerciseId | null>(
     null
   );
@@ -84,9 +88,22 @@ export default function App() {
   const [customTemplates, setCustomTemplates] = useLocalStorage<
     WorkoutTemplate[]
   >('ironpulse_templates_v1', []);
+  const [customExercises, setCustomExercises] = useLocalStorage<
+    ExerciseDefinition[]
+  >('ironpulse_custom_exercises_v1', []);
   const [nutritionLogs, setNutritionLogs] = useLocalStorage<
     Record<string, DailyNutritionLog>
   >('ironpulse_nutrition_v1', {});
+
+  const allExercises = useMemo<ExerciseDefinition[]>(
+    () => [...EXERCISES, ...customExercises],
+    [customExercises]
+  );
+
+  const exerciseMap = useMemo(
+    () => buildExerciseMap(allExercises),
+    [allExercises]
+  );
   const [rawSettings, setSettings] = useLocalStorage<AppSettings>(
     'ironpulse_settings_v1',
     DEFAULT_SETTINGS
@@ -248,6 +265,23 @@ export default function App() {
     [setSettings]
   );
 
+  const handleAddCustomExercise = useCallback(
+    (exercise: ExerciseDefinition) => {
+      setCustomExercises((prev) => [...prev, exercise]);
+      if (activeTab === 'workout') {
+        setPendingExerciseId(exercise.id);
+      }
+    },
+    [setCustomExercises, activeTab]
+  );
+
+  const handleDeleteCustomExercise = useCallback(
+    (id: ExerciseId) => {
+      setCustomExercises((prev) => prev.filter((ex) => ex.id !== id));
+    },
+    [setCustomExercises]
+  );
+
   const handleExportBackup = useCallback((): BackupPayload => {
     return {
       version: 1,
@@ -256,10 +290,19 @@ export default function App() {
       bodyWeights,
       tasks,
       customTemplates,
+      customExercises,
       nutritionLogs,
       settings,
     };
-  }, [workouts, bodyWeights, tasks, customTemplates, nutritionLogs, settings]);
+  }, [
+    workouts,
+    bodyWeights,
+    tasks,
+    customTemplates,
+    customExercises,
+    nutritionLogs,
+    settings,
+  ]);
 
   const handleImportBackup = useCallback(
     (payload: BackupPayload) => {
@@ -267,6 +310,9 @@ export default function App() {
       setBodyWeights(payload.bodyWeights);
       setTasks(payload.tasks);
       setCustomTemplates(payload.customTemplates);
+      if (Array.isArray(payload.customExercises)) {
+        setCustomExercises(payload.customExercises);
+      }
       if (payload.nutritionLogs) {
         setNutritionLogs(payload.nutritionLogs);
       }
@@ -281,6 +327,7 @@ export default function App() {
       setBodyWeights,
       setTasks,
       setCustomTemplates,
+      setCustomExercises,
       setNutritionLogs,
       setSettings,
     ]
@@ -294,10 +341,19 @@ export default function App() {
       bodyWeights,
       tasks,
       customTemplates,
+      customExercises,
       nutritionLogs,
       settings,
     }),
-    [workouts, bodyWeights, tasks, customTemplates, nutritionLogs, settings]
+    [
+      workouts,
+      bodyWeights,
+      tasks,
+      customTemplates,
+      customExercises,
+      nutritionLogs,
+      settings,
+    ]
   );
 
   const cloudSync = useCloudSync({
@@ -310,6 +366,7 @@ export default function App() {
     setBodyWeights([]);
     setTasks(createStarterTasks());
     setCustomTemplates([]);
+    setCustomExercises([]);
     setNutritionLogs({});
     setSettings(DEFAULT_SETTINGS);
   }, [
@@ -317,6 +374,7 @@ export default function App() {
     setBodyWeights,
     setTasks,
     setCustomTemplates,
+    setCustomExercises,
     setNutritionLogs,
     setSettings,
   ]);
@@ -508,6 +566,7 @@ export default function App() {
       <main className="flex-1 min-w-0 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-28 md:pb-12">
         {activeTab === 'dashboard' && (
           <Dashboard
+            exercises={allExercises}
             workouts={workouts}
             bodyWeights={bodyWeights}
             tasks={tasks}
@@ -522,6 +581,7 @@ export default function App() {
 
         {activeTab === 'exercises' && (
           <ExerciseLibrary
+            exercises={allExercises}
             showLowerBackExtension={settings.showLowerBackExtension}
             onToggleLowerBackExtension={() =>
               handleUpdateSettings({
@@ -529,11 +589,15 @@ export default function App() {
               })
             }
             onLogExercise={handleLogExerciseFromLibrary}
+            onOpenAddExercise={() => setAddExerciseOpen(true)}
+            onDeleteCustomExercise={handleDeleteCustomExercise}
           />
         )}
 
         {activeTab === 'workout' && (
           <WorkoutLogger
+            exercises={allExercises}
+            exerciseMap={exerciseMap}
             workouts={workouts}
             onUpdateWorkout={handleUpdateWorkout}
             customTemplates={customTemplates}
@@ -543,6 +607,7 @@ export default function App() {
             pendingExerciseId={pendingExerciseId}
             onConsumePendingExercise={() => setPendingExerciseId(null)}
             onStartRestTimer={() => setRestStartSignal((s) => s + 1)}
+            onOpenAddExercise={() => setAddExerciseOpen(true)}
           />
         )}
 
@@ -611,6 +676,13 @@ export default function App() {
         onImportBackup={handleImportBackup}
         onResetAllData={handleResetAllData}
         cloudSync={cloudSync}
+      />
+
+      {/* Add New Custom Exercise Modal */}
+      <AddExerciseModal
+        isOpen={addExerciseOpen}
+        onClose={() => setAddExerciseOpen(false)}
+        onAddExercise={handleAddCustomExercise}
       />
     </div>
   );

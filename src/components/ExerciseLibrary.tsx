@@ -12,15 +12,20 @@ import {
   EyeOff,
   Video,
   ExternalLink,
+  Plus,
+  Trash2,
 } from 'lucide-react';
-import { EXERCISES } from '../data/exercises';
-import { ExerciseCategory, ExerciseId } from '../types';
+import { getExerciseVideoUrl } from '../data/exercises';
+import { ExerciseCategory, ExerciseDefinition, ExerciseId } from '../types';
 import { BreathingState, ExerciseCanvas } from './ExerciseCanvas';
 
 interface ExerciseLibraryProps {
+  exercises: ExerciseDefinition[];
   showLowerBackExtension: boolean;
   onToggleLowerBackExtension: () => void;
   onLogExercise: (exerciseId: ExerciseId) => void;
+  onOpenAddExercise: () => void;
+  onDeleteCustomExercise: (id: ExerciseId) => void;
 }
 
 type CategoryFilter = 'All' | ExerciseCategory;
@@ -29,12 +34,17 @@ const CATEGORIES: CategoryFilter[] = ['All', 'Push', 'Pull', 'Legs'];
 const SPEEDS = [0.5, 1, 1.5] as const;
 
 export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
+  exercises,
   showLowerBackExtension,
   onToggleLowerBackExtension,
   onLogExercise,
+  onOpenAddExercise,
+  onDeleteCustomExercise,
 }) => {
   const [category, setCategory] = useState<CategoryFilter>('All');
-  const [selectedId, setSelectedId] = useState<ExerciseId>('seated-chest-press');
+  const [selectedId, setSelectedId] = useState<ExerciseId>(
+    exercises[0]?.id ?? 'seated-chest-press'
+  );
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<number>(1);
   const [breathing, setBreathing] = useState<BreathingState>({
@@ -46,19 +56,19 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
   const visualizerRef = useRef<HTMLDivElement | null>(null);
 
   const visibleExercises = useMemo(() => {
-    return EXERCISES.filter((ex) => {
+    return exercises.filter((ex) => {
       if (ex.optional && !showLowerBackExtension) return false;
       if (category !== 'All' && ex.category !== category) return false;
       return true;
     });
-  }, [category, showLowerBackExtension]);
+  }, [exercises, category, showLowerBackExtension]);
 
   const activeIndex = useMemo(() => {
     const idx = visibleExercises.findIndex((ex) => ex.id === selectedId);
     return idx >= 0 ? idx : 0;
   }, [visibleExercises, selectedId]);
 
-  const activeExercise = visibleExercises[activeIndex] ?? EXERCISES[0];
+  const activeExercise = visibleExercises[activeIndex] ?? exercises[0];
 
   const handlePrev = () => {
     if (visibleExercises.length === 0) return;
@@ -96,28 +106,39 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleLowerBackExtension}
-          className={`inline-flex items-center gap-2 self-start sm:self-auto px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
-            showLowerBackExtension
-              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
-              : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          {showLowerBackExtension ? (
-            <Eye className="w-3.5 h-3.5" />
-          ) : (
-            <EyeOff className="w-3.5 h-3.5" />
-          )}
-          Lower Back Ext. (Optional)
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={onOpenAddExercise}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-semibold transition"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            New Exercise
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleLowerBackExtension}
+            className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
+              showLowerBackExtension
+                ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {showLowerBackExtension ? (
+              <Eye className="w-3.5 h-3.5" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5" />
+            )}
+            Lower Back Ext.
+          </button>
+        </div>
       </div>
 
       {/* Category Filter Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {CATEGORIES.map((cat) => {
-          const count = EXERCISES.filter((e) => {
+          const count = exercises.filter((e) => {
             if (e.optional && !showLowerBackExtension) return false;
             return cat === 'All' ? true : e.category === cat;
           }).length;
@@ -337,9 +358,7 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
             </button>
 
             <a
-              href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
-                `${activeExercise.name} ${activeExercise.equipment} proper form tutorial`
-              )}`}
+              href={getExerciseVideoUrl(activeExercise)}
               target="_blank"
               rel="noreferrer"
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#09090b] hover:bg-zinc-800 border border-[#27272a] hover:border-rose-500/40 text-zinc-200 text-xs font-semibold transition"
@@ -376,9 +395,16 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono text-zinc-500">
-                    #{String(idx + 1).padStart(2, '0')}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-mono text-zinc-500">
+                      #{String(idx + 1).padStart(2, '0')}
+                    </span>
+                    {ex.isCustom && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        Custom
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-800 text-zinc-300">
                       {ex.category}
@@ -386,6 +412,19 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
                     <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#09090b] text-zinc-400 border border-[#27272a]">
                       {ex.posture}
                     </span>
+                    {ex.isCustom && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteCustomExercise(ex.id);
+                        }}
+                        aria-label={`Delete custom exercise ${ex.name}`}
+                        className="p-1 rounded text-zinc-500 hover:text-rose-400 transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -89,6 +89,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 12,
+    repCeiling: 15,
   },
 
   // PULL — Matrix Cable & Nautilus Instinct
@@ -240,6 +241,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     ],
     defaultSets: 3,
     defaultReps: 15,
+    repCeiling: 15,
   },
   {
     id: 'leg-extension',
@@ -310,3 +312,16 @@ export const EXERCISES: ExerciseDefinition[] = [
 export const EXERCISE_MAP: Record<string, ExerciseDefinition> = Object.fromEntries(
   EXERCISES.map((ex) => [ex.id, ex])
 );
+
+export function buildExerciseMap(
+  exercises: ExerciseDefinition[]
+): Record<string, ExerciseDefinition> {
+  return Object.fromEntries(exercises.map((ex) => [ex.id, ex]));
+}
+
+export function getExerciseVideoUrl(exercise: ExerciseDefinition): string {
+  const query =
+    exercise.videoQuery ??
+    `${exercise.name} ${exercise.equipment} proper form tutorial`;
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+}

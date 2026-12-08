@@ -2,9 +2,15 @@ export type NavTab = 'dashboard' | 'exercises' | 'workout' | 'tasks';
 
 export type ExerciseCategory = 'Push' | 'Pull' | 'Legs';
 
-export type EquipmentBrand = 'Nautilus Instinct' | 'Matrix Functional Trainer';
+export type EquipmentBrand =
+  | 'Nautilus Instinct'
+  | 'Matrix Functional Trainer'
+  | 'Free Weights'
+  | 'Cable / Machine'
+  | 'Bands / Bodyweight'
+  | (string & {});
 
-export type ExerciseId =
+export type BuiltInExerciseId =
   | 'seated-chest-press'
   | 'seated-shoulder-press'
   | 'pec-fly'
@@ -19,6 +25,9 @@ export type ExerciseId =
   | 'leg-extension'
   | 'seated-leg-curl'
   | 'lower-back-extension';
+
+/** Open string type so built-in AND future/custom exercises work seamlessly everywhere */
+export type ExerciseId = BuiltInExerciseId | (string & {});
 
 export interface ExerciseDefinition {
   id: ExerciseId;
@@ -38,7 +47,14 @@ export interface ExerciseDefinition {
   cues: string[];
   defaultSets: number;
   defaultReps: number;
+  /** Top rep target before prompting a +5-10 lb weight bump (defaults to 12) */
+  repCeiling?: number;
+  /** Optional animation template ID for custom or newly added exercises */
+  animationPreset?: BuiltInExerciseId;
+  /** Optional explicit YouTube search override */
+  videoQuery?: string;
   optional?: boolean;
+  isCustom?: boolean;
 }
 
 export interface WorkoutSet {
@@ -123,6 +139,7 @@ export interface BackupPayload {
   bodyWeights: BodyWeightEntry[];
   tasks: TaskItem[];
   customTemplates: WorkoutTemplate[];
+  customExercises?: ExerciseDefinition[];
   nutritionLogs?: Record<string, DailyNutritionLog>;
   settings: AppSettings;
 }

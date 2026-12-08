@@ -743,26 +743,29 @@ function drawStudioHUD(
   p: number,
   stage: 'DRIVE' | 'SQUEEZE' | 'RETURN'
 ) {
-  // Top-left machine brand pill
-  const label =
-    exercise.brand === 'Nautilus Instinct'
-      ? 'NAUTILUS INSTINCT'
-      : 'MATRIX CABLE';
+  // Top-left dynamic equipment brand pill
+  const label = (exercise.brand || 'CUSTOM EXERCISE').toUpperCase().slice(0, 22);
+  ctx.font = '700 10px Inter, system-ui, sans-serif';
+  const pillW = Math.min(185, Math.max(120, ctx.measureText(label).width + 36));
+
   ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
   ctx.strokeStyle = '#27272a';
   ctx.lineWidth = 1;
-  drawRoundedRect(ctx, 14, 14, 144, 24, 7);
+  drawRoundedRect(ctx, 14, 14, pillW, 24, 7);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle =
-    exercise.brand === 'Nautilus Instinct' ? '#10b981' : '#06b6d4';
+    exercise.brand === 'Nautilus Instinct'
+      ? '#10b981'
+      : exercise.brand === 'Matrix Functional Trainer'
+        ? '#06b6d4'
+        : '#34d399';
   ctx.beginPath();
   ctx.arc(26, 26, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#d4d4d8';
-  ctx.font = '700 10px Inter, system-ui, sans-serif';
   ctx.fillText(label, 35, 29.5);
 
   // Top-right live tension meter + stage pill
@@ -817,6 +820,31 @@ function drawStudioHUD(
 
 // ---------- 14 Equipment-Specific Upright Exercise Scenes ----------
 
+function resolveSceneKey(exercise: ExerciseDefinition): string {
+  if (exercise.animationPreset) return exercise.animationPreset;
+  // Built-in IDs render their exact custom scene; unknown future IDs gracefully map by category
+  const known = new Set([
+    'seated-chest-press',
+    'seated-shoulder-press',
+    'pec-fly',
+    'cable-lateral-raise',
+    'lat-pulldown',
+    'cable-row',
+    'rear-delt-fly',
+    'cable-bicep-curl',
+    'rope-tricep-pushdown',
+    'leg-press',
+    'calf-raise',
+    'leg-extension',
+    'seated-leg-curl',
+    'lower-back-extension',
+  ]);
+  if (known.has(exercise.id)) return exercise.id;
+  if (exercise.category === 'Push') return 'seated-chest-press';
+  if (exercise.category === 'Pull') return 'cable-row';
+  return 'leg-press';
+}
+
 function renderExerciseScene(
   ctx: CanvasRenderingContext2D,
   exercise: ExerciseDefinition,
@@ -828,7 +856,7 @@ function renderExerciseScene(
   drawStudioBackdrop(ctx, glow);
   const spin = p * Math.PI * 3.2;
 
-  switch (exercise.id) {
+  switch (resolveSceneKey(exercise)) {
     // 1. SEATED CHEST PRESS (Nautilus Multi-Press)
     case 'seated-chest-press': {
       drawWeightStack(ctx, 76, FLOOR_Y, 50, 174, p, '#06b6d4');

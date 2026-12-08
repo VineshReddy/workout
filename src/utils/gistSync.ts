@@ -3,6 +3,7 @@ import {
   BackupPayload,
   BodyWeightEntry,
   DailyNutritionLog,
+  ExerciseDefinition,
   TaskItem,
   WorkoutSession,
   WorkoutTemplate,
@@ -118,6 +119,7 @@ export async function fetchGistPayload(
     bodyWeights: Array.isArray(parsed.bodyWeights) ? parsed.bodyWeights : [],
     tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
     customTemplates: Array.isArray(parsed.customTemplates) ? parsed.customTemplates : [],
+    customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
     nutritionLogs:
       parsed.nutritionLogs && typeof parsed.nutritionLogs === 'object'
         ? parsed.nutritionLogs
@@ -241,6 +243,13 @@ export function mergePayloads(
     if (!tplMap.has(tpl.id)) tplMap.set(tpl.id, tpl);
   });
 
+  // Custom exercises: union by id
+  const exMap = new Map<string, ExerciseDefinition>();
+  (remote.customExercises ?? []).forEach((ex) => exMap.set(ex.id, ex));
+  (local.customExercises ?? []).forEach((ex) => {
+    if (!exMap.has(ex.id)) exMap.set(ex.id, ex);
+  });
+
   // Nutrition logs: union by date, keeping higher intake if same date logged offline
   const nutritionLogs: Record<string, DailyNutritionLog> = {
     ...(remote.nutritionLogs ?? {}),
@@ -267,6 +276,7 @@ export function mergePayloads(
     ),
     tasks: Array.from(taskMap.values()),
     customTemplates: Array.from(tplMap.values()),
+    customExercises: Array.from(exMap.values()),
     nutritionLogs,
     settings: {
       ...local.settings,

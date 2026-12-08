@@ -19,11 +19,12 @@ import {
   CheckCircle2,
   ExternalLink,
 } from 'lucide-react';
-import { EXERCISES, EXERCISE_MAP } from '../data/exercises';
+import { getExerciseVideoUrl } from '../data/exercises';
 import { BUILTIN_TEMPLATES } from '../data/defaults';
 import { BreathingState, ExerciseCanvas } from './ExerciseCanvas';
 import {
   ExerciseCategory,
+  ExerciseDefinition,
   ExerciseId,
   LoggedExercise,
   WorkoutSession,
@@ -40,6 +41,8 @@ import {
 } from '../utils/dates';
 
 interface WorkoutLoggerProps {
+  exercises: ExerciseDefinition[];
+  exerciseMap: Record<string, ExerciseDefinition>;
   workouts: Record<string, WorkoutSession>;
   onUpdateWorkout: (date: string, session: WorkoutSession) => void;
   customTemplates: WorkoutTemplate[];
@@ -50,6 +53,7 @@ interface WorkoutLoggerProps {
   pendingExerciseId: ExerciseId | null;
   onConsumePendingExercise: () => void;
   onStartRestTimer: () => void;
+  onOpenAddExercise: () => void;
 }
 
 interface PreviousSetInfo {
@@ -59,6 +63,8 @@ interface PreviousSetInfo {
 }
 
 export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
+  exercises,
+  exerciseMap,
   workouts,
   onUpdateWorkout,
   customTemplates,
@@ -68,6 +74,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   pendingExerciseId,
   onConsumePendingExercise,
   onStartRestTimer,
+  onOpenAddExercise,
 }) => {
   const today = getTodayDateString();
   const [selectedDate, setSelectedDate] = useState<string>(today);
@@ -87,7 +94,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     effort: 0,
   });
 
-  const demoExercise = demoExerciseId ? EXERCISE_MAP[demoExerciseId] ?? null : null;
+  const demoExercise = demoExerciseId ? exerciseMap[demoExerciseId] ?? null : null;
 
   const currentSession: WorkoutSession = workouts[selectedDate] ?? {
     date: selectedDate,
@@ -135,7 +142,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     exerciseId: ExerciseId,
     setsOverride?: number
   ): WorkoutSet[] => {
-    const def = EXERCISE_MAP[exerciseId];
+    const def = exerciseMap[exerciseId];
     const prev = getPreviousSets(exerciseId);
     const count =
       setsOverride ?? (prev.length > 0 ? prev.length : def?.defaultSets ?? 3);
@@ -238,7 +245,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     const next = currentSession.exercises.map((ex) => {
       if (ex.id !== loggedId) return ex;
       const lastSet = ex.sets[ex.sets.length - 1];
-      const def = EXERCISE_MAP[ex.exerciseId];
+      const def = exerciseMap[ex.exerciseId];
       const newSet: WorkoutSet = {
         id: generateId('set'),
         weight: lastSet?.weight ?? 0,
@@ -331,12 +338,12 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   }, [currentSession, getPreviousSets]);
 
   const pickerExercises = useMemo(() => {
-    return EXERCISES.filter((ex) => {
+    return exercises.filter((ex) => {
       if (ex.optional && !showLowerBackExtension) return false;
       if (pickerCategory !== 'All' && ex.category !== pickerCategory) return false;
       return true;
     });
-  }, [pickerCategory, showLowerBackExtension]);
+  }, [exercises, pickerCategory, showLowerBackExtension]);
 
   return (
     <div className="space-y-5 pb-16">
@@ -607,13 +614,9 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       ) : (
         <div className="space-y-4">
           {currentSession.exercises.map((loggedEx) => {
-            const def = EXERCISE_MAP[loggedEx.exerciseId];
+            const def = exerciseMap[loggedEx.exerciseId];
             const prevSets = getPreviousSets(loggedEx.exerciseId);
-            const repCeiling =
-              loggedEx.exerciseId === 'calf-raise' ||
-              loggedEx.exerciseId === 'cable-lateral-raise'
-                ? 15
-                : 12;
+            const repCeiling = def?.repCeiling ?? 12;
             const readyToBumpWeight =
               prevSets.length >= 2 &&
               prevSets.every((s) => s.weight > 0 && s.reps >= repCeiling);
@@ -851,13 +854,26 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           >
             <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#27272a]">
               <h3 className="font-bold text-white">Add Exercise</h3>
-              <button
-                type="button"
-                onClick={() => setShowExercisePicker(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExercisePicker(false);
+                    onOpenAddExercise();
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Exercise
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowExercisePicker(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-[#27272a] overflow-x-auto no-scrollbar">
@@ -1113,9 +1129,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
               {/* Watch Real Video Tutorial on YouTube */}
               <a
-                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
-                  `${demoExercise.name} ${demoExercise.equipment} proper form tutorial`
-                )}`}
+                href={getExerciseVideoUrl(demoExercise)}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-sm transition"

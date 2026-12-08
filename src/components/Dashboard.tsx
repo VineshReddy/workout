@@ -24,11 +24,11 @@ import {
   ChevronUp,
   RotateCcw,
 } from 'lucide-react';
-import { EXERCISES } from '../data/exercises';
 import {
   AppSettings,
   BodyWeightEntry,
   DailyNutritionLog,
+  ExerciseDefinition,
   ExerciseId,
   TaskItem,
   WorkoutSession,
@@ -42,6 +42,7 @@ import {
 } from '../utils/dates';
 
 interface DashboardProps {
+  exercises: ExerciseDefinition[];
   workouts: Record<string, WorkoutSession>;
   bodyWeights: BodyWeightEntry[];
   tasks: TaskItem[];
@@ -63,6 +64,7 @@ const QUICK_FUEL_PRESETS = [
 ] as const;
 
 export const Dashboard: React.FC<DashboardProps> = ({
+  exercises,
   workouts,
   bodyWeights,
   tasks,
@@ -860,9 +862,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             aria-label="Select exercise for strength progression chart"
             className="w-full px-3 py-2 rounded-xl bg-[#09090b] border border-[#27272a] text-sm text-zinc-100 focus:outline-none focus:border-cyan-500"
           >
-            {EXERCISES.map((ex) => (
+            {exercises.map((ex) => (
               <option key={ex.id} value={ex.id}>
-                {ex.name} ({ex.category})
+                {ex.name} ({ex.category}{ex.isCustom ? ' · Custom' : ''})
               </option>
             ))}
           </select>

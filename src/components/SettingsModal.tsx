@@ -142,6 +142,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           customTemplates: Array.isArray(parsed.customTemplates)
             ? parsed.customTemplates
             : [],
+          customExercises: Array.isArray(parsed.customExercises)
+            ? parsed.customExercises
+            : [],
           nutritionLogs:
             parsed.nutritionLogs && typeof parsed.nutritionLogs === 'object'
               ? parsed.nutritionLogs
