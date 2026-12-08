@@ -202,7 +202,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       for (const date of sortedPrevDates) {
         const session = workouts[date];
         const found = session?.exercises.find((e) => e.exerciseId === exerciseId);
-        if (found && found.sets.some((s) => s.weight > 0 || s.reps > 0)) {
+        if (found && found.sets.some((s) => s.completed || s.weight > 0)) {
           return found.sets.map((s) => ({
             weight: s.weight,
             reps: s.reps,
@@ -347,8 +347,17 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
       setBlueprintExpanded((prev) => !prev);
       return;
     }
+    // Keep only exercises where user has already entered weight or checked off a set;
+    // clear untouched 0-lb draft entries so nothing looks pre-selected.
+    const startedExercises = currentSession.exercises.filter((ex) =>
+      ex.sets.some((s) => s.completed || s.weight > 0)
+    );
+    if (startedExercises.length !== currentSession.exercises.length) {
+      commitSession(startedExercises);
+    }
     setActiveBlueprintId(blueprintId);
     setActiveTemplateId(null);
+    setSlotSelections({});
     setBlueprintExpanded(true);
     setPendingTemplate(null);
     setAdaptationSwaps([]);
@@ -572,6 +581,189 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         return aOpt - bOpt;
       });
   }, [exercises, pickerArea, availableEquipmentIds, optionalExerciseIds]);
+
+  const claimedBlueprintExerciseIds = useMemo(() => {
+    if (!activeBlueprint) return new Set<ExerciseId>();
+    return new Set(Object.values(resolvedSlotSelections));
+  }, [activeBlueprint, resolvedSlotSelections]);
+
+  const displayedStandaloneExercises = useMemo(() => {
+    if (!activeBlueprint) return currentSession.exercises;
+    return currentSession.exercises.filter(
+      (ex) => !claimedBlueprintExerciseIds.has(ex.exerciseId)
+    );
+  }, [activeBlueprint, currentSession.exercises, claimedBlueprintExerciseIds]);
+
+  const renderSetRows = (loggedEx: LoggedExercise) => {
+    const def = exerciseMap[loggedEx.exerciseId];
+    const prevSets = getPreviousSets(loggedEx.exerciseId);
+    const repCeiling = def?.repCeiling ?? 12;
+    const readyToBumpWeight =
+      prevSets.length >= 2 &&
+      prevSets.every((s) => s.weight > 0 && s.reps >= repCeiling);
+
+    return (
+      <div className="space-y-2.5">
+        {readyToBumpWeight && (
+          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <TrendingUp className="w-3 h-3" />
+            Hit {repCeiling}+ reps last time — ready to bump +5–10 lbs!
+          </div>
+        )}
+
+        <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="col-span-1 text-center">#</div>
+          <div className="col-span-4">Weight (lbs)</div>
+          <div className="col-span-3">Reps</div>
+          <div className="col-span-4 text-right">Done</div>
+        </div>
+
+        {loggedEx.sets.map((set, idx) => {
+          const prev = prevSets[idx] ?? prevSets[prevSets.length - 1];
+          const currentVol = set.weight * set.reps;
+          const prevVol = prev ? prev.weight * prev.reps : 0;
+          const beatPrev =
+            Boolean(prev) &&
+            set.reps > 0 &&
+            (set.weight > prev.weight || currentVol > prevVol);
+
+          return (
+            <div
+              key={set.id}
+              className={`rounded-xl p-2 border transition-colors ${
+                beatPrev
+                  ? 'bg-emerald-500/10 border-emerald-500/45'
+                  : set.completed
+                    ? 'bg-cyan-500/5 border-cyan-500/30'
+                    : 'bg-[#09090b] border-[#27272a]'
+              }`}
+            >
+              <div className="grid grid-cols-12 gap-2 items-center">
+                <div className="col-span-1 text-center text-xs font-bold text-zinc-400 tabular-nums">
+                  {idx + 1}
+                </div>
+
+                <div className="col-span-4">
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    step="2.5"
+                    inputMode="decimal"
+                    aria-label={`Set ${idx + 1} weight in pounds`}
+                    value={set.weight === 0 ? '' : set.weight}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const val = raw === '' ? 0 : Math.max(0, Number(raw));
+                      if (!Number.isNaN(val)) {
+                        handleUpdateSet(loggedEx.id, set.id, { weight: val });
+                      }
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="col-span-3">
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    inputMode="numeric"
+                    aria-label={`Set ${idx + 1} reps`}
+                    value={set.reps === 0 ? '' : set.reps}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const val = raw === '' ? 0 : Math.max(0, parseInt(raw, 10));
+                      if (!Number.isNaN(val)) {
+                        handleUpdateSet(loggedEx.id, set.id, { reps: val });
+                      }
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="col-span-4 flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleUpdateSet(loggedEx.id, set.id, {
+                        completed: !set.completed,
+                      });
+                    }}
+                    aria-label={
+                      set.completed
+                        ? `Mark set ${idx + 1} incomplete`
+                        : `Mark set ${idx + 1} complete`
+                    }
+                    className={`h-9 w-9 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                      set.completed
+                        ? 'bg-emerald-500 border-emerald-400 text-zinc-950'
+                        : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:border-zinc-500'
+                    }`}
+                  >
+                    <Check className="w-4 h-4 stroke-[2.75]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSet(loggedEx.id, set.id)}
+                    disabled={loggedEx.sets.length <= 1}
+                    aria-label={`Remove set ${idx + 1}`}
+                    className="h-9 w-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-25 disabled:pointer-events-none transition"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-1.5 pl-1 flex items-center justify-between gap-2 text-[11px]">
+                {prev ? (
+                  <span
+                    className={`font-medium tabular-nums ${
+                      beatPrev ? 'text-emerald-300' : 'text-zinc-400'
+                    }`}
+                  >
+                    Last: {prev.weight} lbs × {prev.reps}
+                  </span>
+                ) : (
+                  <span className="text-zinc-500">First recorded session</span>
+                )}
+
+                {beatPrev && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
+                    <TrendingUp className="w-3 h-3" />
+                    Beat Previous!
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => handleAddSet(loggedEx.id)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#09090b] hover:bg-zinc-800 border border-[#27272a] text-xs font-semibold text-zinc-200 transition"
+          >
+            <Plus className="w-3.5 h-3.5 text-cyan-400" />
+            Add Set
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartRestTimer}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-semibold text-cyan-300 transition"
+          >
+            <Timer className="w-3.5 h-3.5" />
+            Start Rest Timer
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-5 pb-16">
@@ -1045,6 +1237,42 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                           })}
                         </div>
                       )}
+
+                      {/* Inline Set Logger right inside this Focus Slot once picked (zero duplicate list below!) */}
+                      {selectedId && (() => {
+                        const matchedLogged = currentSession.exercises.find(
+                          (ex) => ex.exerciseId === selectedId
+                        );
+                        if (!matchedLogged) return null;
+                        const selectedDef = exerciseMap[selectedId];
+                        return (
+                          <div className="mt-3 pt-3 border-t border-[#27272a] space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="text-xs font-semibold text-emerald-300">
+                                  Logging: {selectedDef?.name ?? selectedId}
+                                </span>
+                                <span className="text-[11px] text-zinc-500 ml-2 hidden sm:inline">
+                                  {selectedDef?.equipment}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDemoExerciseId(selectedId);
+                                  setDemoPlaying(true);
+                                  setDemoSpeed(1);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-[11px] font-semibold shrink-0"
+                              >
+                                <Video className="w-3 h-3" />
+                                Video
+                              </button>
+                            </div>
+                            {renderSetRows(matchedLogged)}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1130,22 +1358,18 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         )}
       </div>
 
-      {/* Logged Exercises List */}
-      {currentSession.exercises.length === 0 ? (
+      {/* Standalone / Extra Exercises List (Zero duplicates when a Guided Plan is open) */}
+      {!activeBlueprint && currentSession.exercises.length === 0 ? (
         <div className="rounded-2xl bg-[#18181b] border border-dashed border-[#27272a] p-8 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto">
             <Dumbbell className="w-6 h-6 text-cyan-400" />
           </div>
           <div>
             <h3 className="text-base font-semibold text-white">
-              {activeBlueprint
-                ? `Pick your options above for ${activeBlueprint.name}`
-                : 'No exercises logged for this date'}
+              No exercises logged for this date
             </h3>
             <p className="text-sm text-zinc-400 mt-1 max-w-sm mx-auto">
-              {activeBlueprint
-                ? 'Tap any option pill inside each required focus area above and it will appear right here ready to log.'
-                : 'Tap a Guided Workout Plan above to see required focus areas & options, or add any individual exercise below.'}
+              Tap a Guided Workout Plan above to pick options for each focus area, or add any individual exercise below.
             </p>
           </div>
           <button
@@ -1159,13 +1383,16 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {currentSession.exercises.map((loggedEx) => {
+          {activeBlueprint && displayedStandaloneExercises.length > 0 && (
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                Extra Exercises Added ({displayedStandaloneExercises.length})
+              </h3>
+            </div>
+          )}
+
+          {displayedStandaloneExercises.map((loggedEx) => {
             const def = exerciseMap[loggedEx.exerciseId];
-            const prevSets = getPreviousSets(loggedEx.exerciseId);
-            const repCeiling = def?.repCeiling ?? 12;
-            const readyToBumpWeight =
-              prevSets.length >= 2 &&
-              prevSets.every((s) => s.weight > 0 && s.reps >= repCeiling);
 
             return (
               <div
@@ -1182,12 +1409,6 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-800 text-zinc-300">
                         {def?.muscleArea ?? def?.category}
                       </span>
-                      {readyToBumpWeight && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                          <TrendingUp className="w-2.5 h-2.5" />
-                          Hit {repCeiling}+ reps last time — bump +5–10 lbs!
-                        </span>
-                      )}
                     </div>
                     <p className="text-xs text-zinc-400 mt-0.5 truncate">
                       {def?.equipment}
@@ -1219,160 +1440,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                 </div>
 
                 {/* Sets Table */}
-                <div className="p-3 sm:p-4 space-y-2.5">
-                  <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                    <div className="col-span-1 text-center">#</div>
-                    <div className="col-span-4">Weight (lbs)</div>
-                    <div className="col-span-3">Reps</div>
-                    <div className="col-span-4 text-right">Done</div>
-                  </div>
-
-                  {loggedEx.sets.map((set, idx) => {
-                    const prev = prevSets[idx] ?? prevSets[prevSets.length - 1];
-                    const currentVol = set.weight * set.reps;
-                    const prevVol = prev ? prev.weight * prev.reps : 0;
-                    const beatPrev =
-                      Boolean(prev) &&
-                      set.reps > 0 &&
-                      (set.weight > prev.weight || currentVol > prevVol);
-
-                    return (
-                      <div
-                        key={set.id}
-                        className={`rounded-xl p-2 border transition-colors ${
-                          beatPrev
-                            ? 'bg-emerald-500/10 border-emerald-500/45'
-                            : set.completed
-                              ? 'bg-cyan-500/5 border-cyan-500/30'
-                              : 'bg-[#09090b] border-[#27272a]'
-                        }`}
-                      >
-                        <div className="grid grid-cols-12 gap-2 items-center">
-                          <div className="col-span-1 text-center text-xs font-bold text-zinc-400 tabular-nums">
-                            {idx + 1}
-                          </div>
-
-                          <div className="col-span-4">
-                            <input
-                              type="number"
-                              min={0}
-                              max={2000}
-                              step="2.5"
-                              inputMode="decimal"
-                              aria-label={`Set ${idx + 1} weight in pounds`}
-                              value={set.weight === 0 ? '' : set.weight}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const val = raw === '' ? 0 : Math.max(0, Number(raw));
-                                if (!Number.isNaN(val)) {
-                                  handleUpdateSet(loggedEx.id, set.id, { weight: val });
-                                }
-                              }}
-                              className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
-                            />
-                          </div>
-
-                          <div className="col-span-3">
-                            <input
-                              type="number"
-                              min={0}
-                              max={200}
-                              inputMode="numeric"
-                              aria-label={`Set ${idx + 1} reps`}
-                              value={set.reps === 0 ? '' : set.reps}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const val = raw === '' ? 0 : Math.max(0, parseInt(raw, 10));
-                                if (!Number.isNaN(val)) {
-                                  handleUpdateSet(loggedEx.id, set.id, { reps: val });
-                                }
-                              }}
-                              className="w-full px-2.5 py-2 rounded-lg bg-[#18181b] border border-[#27272a] text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-cyan-500"
-                            />
-                          </div>
-
-                          <div className="col-span-4 flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const nextDone = !set.completed;
-                                handleUpdateSet(loggedEx.id, set.id, {
-                                  completed: nextDone,
-                                });
-                              }}
-                              aria-label={
-                                set.completed
-                                  ? `Mark set ${idx + 1} incomplete`
-                                  : `Mark set ${idx + 1} complete`
-                              }
-                              className={`h-9 w-9 rounded-lg flex items-center justify-center border transition active:scale-95 ${
-                                set.completed
-                                  ? 'bg-emerald-500 border-emerald-400 text-zinc-950'
-                                  : 'bg-[#18181b] border-[#27272a] text-zinc-400 hover:border-zinc-500'
-                              }`}
-                            >
-                              <Check className="w-4 h-4 stroke-[2.75]" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSet(loggedEx.id, set.id)}
-                              disabled={loggedEx.sets.length <= 1}
-                              aria-label={`Remove set ${idx + 1}`}
-                              className="h-9 w-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-25 disabled:pointer-events-none transition"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Progressive Overload Previous Session Line */}
-                        <div className="mt-1.5 pl-1 flex items-center justify-between gap-2 text-[11px]">
-                          {prev ? (
-                            <span
-                              className={`font-medium tabular-nums ${
-                                beatPrev ? 'text-emerald-300' : 'text-zinc-400'
-                              }`}
-                            >
-                              Last: {prev.weight} lbs × {prev.reps}
-                            </span>
-                          ) : (
-                            <span className="text-zinc-500">First recorded session</span>
-                          )}
-
-                          {beatPrev && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
-                              <TrendingUp className="w-3 h-3" />
-                              Beat Previous!
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleAddSet(loggedEx.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#09090b] hover:bg-zinc-800 border border-[#27272a] text-xs font-semibold text-zinc-200 transition"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-cyan-400" />
-                      Add Set
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onStartRestTimer}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-semibold text-cyan-300 transition"
-                    >
-                      <Timer className="w-3.5 h-3.5" />
-                      Start Rest Timer
-                    </button>
-                  </div>
-                </div>
+                <div className="p-3 sm:p-4">{renderSetRows(loggedEx)}</div>
               </div>
             );
           })}
@@ -1383,7 +1451,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
             className="w-full py-3.5 rounded-2xl bg-[#18181b] hover:bg-zinc-800/80 border border-dashed border-cyan-500/40 text-cyan-300 font-semibold text-sm inline-flex items-center justify-center gap-2 transition"
           >
             <Plus className="w-4 h-4" />
-            Add Exercise from Library
+            Add Extra Exercise from Library
           </button>
         </div>
       )}
