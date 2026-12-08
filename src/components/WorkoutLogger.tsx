@@ -20,6 +20,10 @@ import {
   ExternalLink,
   Wrench,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  Wand2,
 } from 'lucide-react';
 import { getExerciseVideoUrl, MUSCLE_AREAS } from '../data/exercises';
 import {
@@ -27,7 +31,11 @@ import {
   isExerciseAvailable,
   RoutineAdaptationSwap,
 } from '../data/equipment';
-import { BUILTIN_TEMPLATES } from '../data/defaults';
+import {
+  BlueprintSlot,
+  getAvailableSlotOptions,
+  WORKOUT_BLUEPRINTS,
+} from '../data/blueprints';
 import { BreathingState, ExerciseCanvas } from './ExerciseCanvas';
 import {
   ExerciseDefinition,
@@ -95,6 +103,9 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
   const [templateName, setTemplateName] = useState('');
   const [templateError, setTemplateError] = useState('');
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [activeBlueprintId, setActiveBlueprintId] = useState<string | null>(null);
+  const [blueprintExpanded, setBlueprintExpanded] = useState(true);
+  const [slotSelections, setSlotSelections] = useState<Record<string, ExerciseId>>({});
   const [pendingTemplate, setPendingTemplate] = useState<WorkoutTemplate | null>(null);
   const [adaptationSwaps, setAdaptationSwaps] = useState<RoutineAdaptationSwap[]>([]);
   const [demoExerciseId, setDemoExerciseId] = useState<ExerciseId | null>(null);
@@ -114,10 +125,72 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     updatedAt: new Date().toISOString(),
   };
 
-  const allTemplates = useMemo(
-    () => [...BUILTIN_TEMPLATES, ...customTemplates],
-    [customTemplates]
+  const activeBlueprint = useMemo(
+    () => WORKOUT_BLUEPRINTS.find((bp) => bp.id === activeBlueprintId) ?? null,
+    [activeBlueprintId]
   );
+
+  // Resolve effective selection per slot synced with today's actual logged exercises
+  const resolvedSlotSelections = useMemo(() => {
+    if (!activeBlueprint) return {} as Record<string, ExerciseId>;
+    const inSession = new Set(currentSession.exercises.map((e) => e.exerciseId));
+    const resolved: Record<string, ExerciseId> = {};
+    const claimed = new Set<ExerciseId>();
+
+    // First honor explicit picks that are still present in today's session
+    for (const slot of activeBlueprint.slots) {
+      const picked = slotSelections[slot.id];
+      if (picked && inSession.has(picked) && !claimed.has(picked)) {
+        resolved[slot.id] = picked;
+        claimed.add(picked);
+      }
+    }
+
+    // Second, match any already-logged exercise in today's session to an unclaimed slot
+    for (const slot of activeBlueprint.slots) {
+      if (resolved[slot.id]) continue;
+      const options = getAvailableSlotOptions(
+        slot,
+        exercises,
+        exerciseMap,
+        availableEquipmentIds
+      );
+      const match = options.find(
+        (opt) => inSession.has(opt.id) && !claimed.has(opt.id)
+      );
+      if (match) {
+        resolved[slot.id] = match.id;
+        claimed.add(match.id);
+      }
+    }
+
+    return resolved;
+  }, [
+    activeBlueprint,
+    currentSession.exercises,
+    slotSelections,
+    exercises,
+    exerciseMap,
+    availableEquipmentIds,
+  ]);
+
+  const blueprintCoverage = useMemo(() => {
+    if (!activeBlueprint) {
+      return { requiredTotal: 0, requiredCovered: 0, optionalCovered: 0 };
+    }
+    const requiredSlots = activeBlueprint.slots.filter((s) => s.required);
+    const requiredCovered = requiredSlots.filter(
+      (s) => Boolean(resolvedSlotSelections[s.id])
+    ).length;
+    const optionalCovered = activeBlueprint.slots.filter(
+      (s) => !s.required && Boolean(resolvedSlotSelections[s.id])
+    ).length;
+    return {
+      requiredTotal: requiredSlots.length,
+      requiredCovered,
+      optionalCovered,
+    };
+  }, [activeBlueprint, resolvedSlotSelections]);
 
   // Lookup most recent previous session for any given exercise strictly before selectedDate
   const getPreviousSets = useMemo(() => {
@@ -178,6 +251,8 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
 
   useEffect(() => {
     setActiveTemplateId(null);
+    setActiveBlueprintId(null);
+    setSlotSelections({});
     setPendingTemplate(null);
   }, [selectedDate]);
 
@@ -267,7 +342,104 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
     setAdaptationSwaps(swaps);
   };
 
+  const handleOpenBlueprint = (blueprintId: string) => {
+    if (activeBlueprintId === blueprintId) {
+      setBlueprintExpanded((prev) => !prev);
+      return;
+    }
+    setActiveBlueprintId(blueprintId);
+    setActiveTemplateId(null);
+    setBlueprintExpanded(true);
+    setPendingTemplate(null);
+    setAdaptationSwaps([]);
+  };
+
+  const handlePickSlotOption = (slot: BlueprintSlot, exerciseId: ExerciseId) => {
+    if (!activeBlueprint) return;
+    const currentPick = resolvedSlotSelections[slot.id];
+
+    // Toggle off if clicking the already-selected option for this slot
+    if (currentPick === exerciseId) {
+      const nextList = currentSession.exercises.filter(
+        (ex) => ex.exerciseId !== exerciseId
+      );
+      commitSession(nextList);
+      setSlotSelections((prev) => {
+        const copy = { ...prev };
+        delete copy[slot.id];
+        return copy;
+      });
+      return;
+    }
+
+    const newEntry: LoggedExercise = {
+      id: generateId('ex'),
+      exerciseId,
+      sets: createInitialSetsForExercise(
+        exerciseId,
+        activeBlueprint.setsPerExercise
+      ),
+    };
+
+    // If this slot already had a pick, swap it cleanly in place
+    if (currentPick) {
+      const idx = currentSession.exercises.findIndex(
+        (ex) => ex.exerciseId === currentPick
+      );
+      if (idx >= 0) {
+        const nextList = [...currentSession.exercises];
+        nextList[idx] = newEntry;
+        commitSession(nextList);
+      } else {
+        commitSession([...currentSession.exercises, newEntry]);
+      }
+    } else {
+      commitSession([...currentSession.exercises, newEntry]);
+    }
+
+    setSlotSelections((prev) => ({ ...prev, [slot.id]: exerciseId }));
+  };
+
+  const handleAutoFillBlueprint = () => {
+    if (!activeBlueprint) return;
+    const existingIds = new Set(currentSession.exercises.map((e) => e.exerciseId));
+    const additions: LoggedExercise[] = [];
+    const nextSelections: Record<string, ExerciseId> = { ...resolvedSlotSelections };
+
+    for (const slot of activeBlueprint.slots) {
+      if (!slot.required || nextSelections[slot.id]) continue;
+      const options = getAvailableSlotOptions(
+        slot,
+        exercises,
+        exerciseMap,
+        availableEquipmentIds
+      );
+      // Prefer non-optional Core exercises not already claimed
+      const pick =
+        options.find((opt) => !existingIds.has(opt.id) && !optionalExerciseIds.has(opt.id)) ??
+        options.find((opt) => !existingIds.has(opt.id));
+      if (pick) {
+        existingIds.add(pick.id);
+        nextSelections[slot.id] = pick.id;
+        additions.push({
+          id: generateId('ex'),
+          exerciseId: pick.id,
+          sets: createInitialSetsForExercise(
+            pick.id,
+            activeBlueprint.setsPerExercise
+          ),
+        });
+      }
+    }
+
+    if (additions.length > 0) {
+      commitSession([...currentSession.exercises, ...additions]);
+    }
+    setSlotSelections(nextSelections);
+  };
+
   const handleLoadTemplate = (template: WorkoutTemplate) => {
+    setActiveBlueprintId(null);
     const hasCompletedSets = currentSession.exercises.some((ex) =>
       ex.sets.some((s) => s.completed)
     );
@@ -535,19 +707,21 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
         </div>
       </div>
 
-      {/* Quick Templates Bar */}
-      <div className="bg-[#18181b] border border-[#27272a] rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      {/* Guided Workout Plans & Custom Routines */}
+      <div className="bg-[#18181b] border border-[#27272a] rounded-2xl p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-sm font-semibold text-white">Quick Templates</h2>
+            <h2 className="text-sm font-semibold text-white">
+              Guided Workout Plans
+            </h2>
             <button
               type="button"
               onClick={onOpenEquipment}
               className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#09090b] border border-[#27272a] hover:border-cyan-500/40 text-[10px] font-medium text-zinc-400 hover:text-cyan-300 transition"
             >
               <Wrench className="w-2.5 h-2.5" />
-              Auto-adapts to My Gym
+              Options match My Gym
             </button>
           </div>
           {currentSession.exercises.length > 0 && (
@@ -565,6 +739,7 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                 onClick={() => {
                   commitSession([]);
                   setActiveTemplateId(null);
+                  setSlotSelections({});
                   setPendingTemplate(null);
                 }}
                 className="text-xs font-medium text-zinc-500 hover:text-rose-400 transition"
@@ -575,16 +750,47 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           )}
         </div>
 
+        {/* Blueprint Chips (Opens focus slots — NEVER pre-selects exercises for you) */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {allTemplates.map((tpl) => {
-            const isSelected = activeTemplateId === tpl.id && currentSession.exercises.length > 0;
+          {WORKOUT_BLUEPRINTS.map((bp) => {
+            const isSelected = activeBlueprintId === bp.id;
+            const reqCount = bp.slots.filter((s) => s.required).length;
+            return (
+              <button
+                key={bp.id}
+                type="button"
+                onClick={() => handleOpenBlueprint(bp.id)}
+                className={`shrink-0 px-3.5 py-2 rounded-xl border text-left transition ${
+                  isSelected
+                    ? 'bg-cyan-500/15 border-cyan-500/60 shadow-[0_0_12px_rgba(6,182,212,0.15)]'
+                    : 'bg-[#09090b] border-[#27272a] hover:border-cyan-500/40'
+                }`}
+              >
+                <div
+                  className={`text-xs font-semibold ${
+                    isSelected ? 'text-cyan-200' : 'text-zinc-100'
+                  }`}
+                >
+                  {bp.name}
+                </div>
+                <div className="text-[10px] text-zinc-400">
+                  {bp.setsPerExercise} sets · {reqCount} focus areas
+                </div>
+              </button>
+            );
+          })}
+
+          {/* User-saved Custom Routines */}
+          {customTemplates.map((tpl) => {
+            const isSelected =
+              activeTemplateId === tpl.id && currentSession.exercises.length > 0;
             return (
               <div
                 key={tpl.id}
                 className={`shrink-0 flex items-center rounded-xl border transition overflow-hidden ${
                   isSelected
-                    ? 'bg-cyan-500/15 border-cyan-500/60 shadow-[0_0_12px_rgba(6,182,212,0.15)]'
-                    : 'bg-[#09090b] border-[#27272a] hover:border-cyan-500/40'
+                    ? 'bg-emerald-500/15 border-emerald-500/60'
+                    : 'bg-[#09090b] border-[#27272a] hover:border-emerald-500/40'
                 }`}
               >
                 <button
@@ -594,30 +800,258 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
                 >
                   <div
                     className={`text-xs font-semibold ${
-                      isSelected ? 'text-cyan-200' : 'text-zinc-100'
+                      isSelected ? 'text-emerald-200' : 'text-zinc-100'
                     }`}
                   >
                     {tpl.name}
                   </div>
                   <div className="text-[10px] text-zinc-400">
-                    {tpl.setsPerExercise ? `${tpl.setsPerExercise} sets · ` : '3 sets · '}
-                    {tpl.exerciseIds.length} exercises
+                    Custom · {tpl.exerciseIds.length} exercises
                   </div>
                 </button>
-                {tpl.isCustom && (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteCustomTemplate(tpl.id)}
-                    aria-label={`Delete ${tpl.name} template`}
-                    className="px-2 py-2 text-zinc-500 hover:text-red-400 border-l border-[#27272a] transition"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onDeleteCustomTemplate(tpl.id)}
+                  aria-label={`Delete ${tpl.name} routine`}
+                  className="px-2 py-2 text-zinc-500 hover:text-red-400 border-l border-[#27272a] transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             );
           })}
         </div>
+
+        {/* Interactive Focus-Area Slot Picker */}
+        {activeBlueprint && (
+          <div className="rounded-2xl bg-[#09090b] border border-cyan-500/30 overflow-hidden">
+            {/* Blueprint Header & Coverage Meter */}
+            <div className="px-4 py-3 border-b border-[#27272a] flex flex-wrap items-center justify-between gap-2 bg-zinc-900/60">
+              <button
+                type="button"
+                onClick={() => setBlueprintExpanded((e) => !e)}
+                className="flex items-center gap-2 text-left min-w-0"
+              >
+                {blueprintCoverage.requiredCovered >=
+                blueprintCoverage.requiredTotal ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Layers className="w-4 h-4 text-cyan-400 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold text-white flex items-center gap-2 flex-wrap">
+                    <span>{activeBlueprint.name} — Pick Your Exercises</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${
+                        blueprintCoverage.requiredCovered >=
+                        blueprintCoverage.requiredTotal
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                      }`}
+                    >
+                      {blueprintCoverage.requiredCovered}/
+                      {blueprintCoverage.requiredTotal} Required Covered
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    {blueprintCoverage.requiredCovered >=
+                    blueprintCoverage.requiredTotal
+                      ? 'All mandatory muscle heads & areas covered — ready to train!'
+                      : 'Choose 1 option in each required area below. Multi-head muscles require distinct movements.'}
+                  </p>
+                </div>
+              </button>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {blueprintCoverage.requiredCovered <
+                  blueprintCoverage.requiredTotal && (
+                  <button
+                    type="button"
+                    onClick={handleAutoFillBlueprint}
+                    title="Optional shortcut to auto-pick remaining required areas"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-semibold transition"
+                  >
+                    <Wand2 className="w-3 h-3 text-cyan-400" />
+                    Auto-Pick Remaining
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setBlueprintExpanded((e) => !e)}
+                  aria-label={blueprintExpanded ? 'Collapse plan' : 'Expand plan'}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+                >
+                  {blueprintExpanded ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Progress Bar */}
+            <div className="h-1 w-full bg-zinc-800">
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
+                style={{
+                  width: `${
+                    blueprintCoverage.requiredTotal > 0
+                      ? Math.round(
+                          (blueprintCoverage.requiredCovered /
+                            blueprintCoverage.requiredTotal) *
+                            100
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+
+            {blueprintExpanded && (
+              <div className="p-3 sm:p-4 space-y-2.5">
+                {activeBlueprint.slots.map((slot) => {
+                  const selectedId = resolvedSlotSelections[slot.id];
+                  const options = getAvailableSlotOptions(
+                    slot,
+                    exercises,
+                    exerciseMap,
+                    availableEquipmentIds
+                  );
+                  const claimedByOtherSlots = new Set(
+                    Object.entries(resolvedSlotSelections)
+                      .filter(([sId]) => sId !== slot.id)
+                      .map(([, exId]) => exId)
+                  );
+
+                  return (
+                    <div
+                      key={slot.id}
+                      className={`rounded-xl p-3 border transition ${
+                        selectedId
+                          ? 'bg-emerald-500/5 border-emerald-500/35'
+                          : slot.required
+                            ? 'bg-[#18181b] border-[#27272a]'
+                            : 'bg-[#18181b]/60 border-[#27272a]/70'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          {selectedId ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <Circle
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                slot.required ? 'text-cyan-400/70' : 'text-zinc-600'
+                              }`}
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs sm:text-sm font-semibold text-white">
+                                {slot.title}
+                              </span>
+                              {slot.partLabel && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                  {slot.partLabel}
+                                </span>
+                              )}
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                  selectedId
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : slot.required
+                                      ? 'bg-amber-500/15 text-amber-300'
+                                      : 'bg-zinc-800 text-zinc-400'
+                                }`}
+                              >
+                                {selectedId
+                                  ? 'Covered'
+                                  : slot.required
+                                    ? 'Required'
+                                    : 'Optional'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              {slot.subFocus}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {options.length === 0 ? (
+                        <div className="pl-6 text-[11px] text-amber-300 flex items-center gap-2">
+                          <span>No enabled gear for this area.</span>
+                          <button
+                            type="button"
+                            onClick={onOpenEquipment}
+                            className="underline font-semibold"
+                          >
+                            Update My Gym
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="pl-6 flex flex-wrap gap-1.5">
+                          {options.map((opt) => {
+                            const isPicked = selectedId === opt.id;
+                            const usedElsewhere = claimedByOtherSlots.has(opt.id);
+                            return (
+                              <div
+                                key={opt.id}
+                                className={`inline-flex items-center rounded-xl border transition overflow-hidden ${
+                                  isPicked
+                                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                    : usedElsewhere
+                                      ? 'bg-[#09090b] border-[#27272a] opacity-40'
+                                      : 'bg-[#09090b] border-[#27272a] hover:border-cyan-500/50 text-zinc-200'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={usedElsewhere}
+                                  onClick={() => handlePickSlotOption(slot, opt.id)}
+                                  title={
+                                    usedElsewhere
+                                      ? 'Already chosen in another slot — pick a different variation to cover both areas'
+                                      : opt.equipment
+                                  }
+                                  className="px-2.5 py-1.5 text-left flex items-center gap-1.5 disabled:cursor-not-allowed"
+                                >
+                                  {isPicked && (
+                                    <Check className="w-3 h-3 text-emerald-300 stroke-[3] shrink-0" />
+                                  )}
+                                  <span className="text-xs font-semibold">
+                                    {opt.shortName}
+                                  </span>
+                                  <span className="text-[10px] text-zinc-500 hidden sm:inline">
+                                    · {opt.brand === 'Nautilus Instinct' ? 'Nautilus' : opt.brand === 'Matrix Functional Trainer' ? 'Cable' : opt.brand}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDemoExerciseId(opt.id);
+                                    setDemoPlaying(true);
+                                    setDemoSpeed(1);
+                                  }}
+                                  aria-label={`Preview ${opt.name}`}
+                                  title="Preview form video"
+                                  className="px-1.5 py-1.5 border-l border-[#27272a]/80 text-zinc-500 hover:text-cyan-300 transition"
+                                >
+                                  <Video className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {adaptationSwaps.length > 0 && (
           <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/35 px-3 py-2.5 flex items-start justify-between gap-2">
@@ -704,10 +1138,14 @@ export const WorkoutLogger: React.FC<WorkoutLoggerProps> = ({
           </div>
           <div>
             <h3 className="text-base font-semibold text-white">
-              No exercises logged for this date
+              {activeBlueprint
+                ? `Pick your options above for ${activeBlueprint.name}`
+                : 'No exercises logged for this date'}
             </h3>
             <p className="text-sm text-zinc-400 mt-1 max-w-sm mx-auto">
-              Load a quick template above or add individual Nautilus &amp; Matrix exercises below.
+              {activeBlueprint
+                ? 'Tap any option pill inside each required focus area above and it will appear right here ready to log.'
+                : 'Tap a Guided Workout Plan above to see required focus areas & options, or add any individual exercise below.'}
             </p>
           </div>
           <button
