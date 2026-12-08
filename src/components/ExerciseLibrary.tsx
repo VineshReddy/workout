@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Video,
+  ExternalLink,
 } from 'lucide-react';
 import { EXERCISES } from '../data/exercises';
 import { ExerciseCategory, ExerciseId } from '../types';
@@ -324,14 +326,29 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onLogExercise(activeExercise.id)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm active:scale-[0.99] transition shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-          >
-            <Dumbbell className="w-4 h-4" />
-            Log This Exercise
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => onLogExercise(activeExercise.id)}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm active:scale-[0.99] transition shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+            >
+              <Dumbbell className="w-4 h-4" />
+              Log This Exercise
+            </button>
+
+            <a
+              href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
+                `${activeExercise.name} ${activeExercise.equipment} proper form tutorial`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#09090b] hover:bg-zinc-800 border border-[#27272a] hover:border-rose-500/40 text-zinc-200 text-xs font-semibold transition"
+            >
+              <Video className="w-3.5 h-3.5 text-rose-400" />
+              Watch Real Video Tutorial on YouTube
+              <ExternalLink className="w-3 h-3 text-zinc-500" />
+            </a>
+          </div>
         </div>
       </div>
 
